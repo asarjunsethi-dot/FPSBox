@@ -56,7 +56,7 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   await a.evaluate(() => { game.online.downs = 14; }); await b.evaluate(() => NET.tellAll({ k: "down", by: [...NET.peers.values()].find(p => p.name === "Ada").id, h: 0 }));
   await c.waitForFunction(() => game.online.rest > 0, null, { timeout: 8000 }); check("everyone hears who won", (await c.textContent("#tip")).includes("Ada wins"));
   for (const p of [a, b, c]) await p.waitForFunction(() => game.online.round === 1 && game.online.downs === 0, null, { timeout: 15000 }); check("next round starts for all", true);
-  check("one log entry", s.stats.logs.length === 1 && s.stats.logs[0].p_results.length === 3, JSON.stringify(s.stats.logs[0]));
+  check("one log entry, without names", s.stats.logs.length === 1 && s.stats.logs[0].p_results.length === 3 && !/Ada|Bob|Cy/.test(JSON.stringify(s.stats.logs)), JSON.stringify(s.stats.logs[0]));
   if (!relay) { // how much does a room of three use of the server once the lines are up?
     await a.waitForFunction(() => [...NET.peers.values()].every(q => q.direct)); await c.waitForFunction(() => [...NET.peers.values()].every(q => q.direct)); const m = s.stats.messages; await a.waitForTimeout(4000); check("server is quiet during play", s.stats.messages - m < 5, (s.stats.messages - m) + " messages in 4 seconds");
   } else { const m = s.stats.messages; await a.waitForTimeout(4000); check("relay stays under the free limit", (s.stats.messages - m) / 4 < 100, ((s.stats.messages - m) / 4).toFixed(0) + " messages a second"); }

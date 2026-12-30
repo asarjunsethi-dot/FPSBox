@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 30 December 2026: connected to Supabase
+
+- The game now holds the project address and the publishable key, so "Play with friends" appears.
+- Player names are left out of the game log, because the log is public.
+
 ## 30 December 2026: rules rewritten in Blood
 
 - Arena, collisions, movement, camera, rifle and feel numbers moved from JavaScript to Blood 0.0.28, compiled to an 85 KB WebAssembly file.

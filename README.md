@@ -2,6 +2,8 @@
 
 A third person shooter that runs in the browser. Play alone against targets, or send friends a link and play up to six in one room, first to 15.
 
+**Play:** https://fpsbox.vercel.app
+
 ![Home screen](docs/screenshots/home.png)
 ![Online play](docs/screenshots/online-play.png)
 
@@ -25,7 +27,7 @@ Finished rounds are saved in Supabase. A daily job copies them to `logs/rounds.j
 Good to know:
 - Players in a room can see each other's internet address, as with any direct connection. Share links with people you know.
 - Each browser reports its own results, so a determined cheat could lie. That is fine among friends, not for ranked play with strangers.
-- Player names are stored in the game log.
+- The game log is public, so it says "Player 1", not real names. The winner is always Player 1.
 
 ## Connect it
 

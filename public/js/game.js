@@ -442,8 +442,8 @@ function onEvent(peer, e) {
     if (online.rest > 0) return;
     online.downs++; marker.life = 0.35; marker.kind = "down"; sound.hit(!!e.h, true); say(`You put ${peer.name} down`, 2);
     if (online.downs >= FIRST_TO) {
-      const board = [{ name: NET.name, downs: online.downs, deaths: online.deaths }, ...others.list.map(o => ({ name: o.peer.name, downs: Math.min(o.downs, FIRST_TO - 1), deaths: o.deaths }))];
-      NET.tellAll({ k: "win", r: online.round }); NET.log(online.round, board); finish("You win the round");
+      const results = [{ downs: online.downs, deaths: online.deaths }, ...others.list.map(o => ({ downs: Math.min(o.downs, FIRST_TO - 1), deaths: o.deaths }))].map((p, i) => ({ name: "Player " + (i + 1), ...p })); // the log is public, so names stay out;
+      NET.tellAll({ k: "win", r: online.round }); NET.log(online.round, results); finish("You win the round");
     }
   } else if (e.k === "win" && e.r === online.round && online.rest <= 0) finish(`${peer.name} wins the round`);
   board(true);
