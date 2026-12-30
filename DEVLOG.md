@@ -6,7 +6,7 @@ Newest first.
 
 - The game now holds the project address and the publishable key, so "Play with friends" appears.
 - Tested on https://fpsbox.vercel.app with the real project: two browsers met in a room and played over a direct line, and again with direct lines blocked. Both browsers ran on one machine, so ping between homes is not known yet.
-- Still to do: run `supabase/migrations/0001_game_log.sql` in Supabase. Until then rounds are played but not saved.
+- The game log works: a round finished on the live site was saved and copied to `logs/rounds.jsonl` (round 1 is that test). With the public key, reading, writing and deleting in the table are all refused.
 - Player names are left out of the game log, because the log is public.
 
 ![Live room](docs/screenshots/live-room.png)
