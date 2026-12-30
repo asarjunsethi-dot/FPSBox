@@ -1,9 +1,8 @@
-{
+CORE.start().then(() => {
 const T = TUNING, $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0);
 
 // ---------------------------------------------------------------- scene
 // Shadows were half the cost of every pixel. Four samples, blended, look nearly the same as the seventeen that come with the library.
@@ -65,20 +64,19 @@ const { body, legs, torso, head, arms, gun, muzzle, flash } = person(false); sce
 const others = OTHERS({ scene, person, walk: walkOther });
 
 // ---------------------------------------------------------------- targets
-// Boxes that can be hit: [half width, bottom, top, half depth, is head]
-const HITBOXES = [[0.14, 1.47, 1.77, 0.14, true], [0.28, 0.85, 1.45, 0.15, false], [0.18, 0, 0.85, 0.13, false]];
 const targetMesh = copies(boxes([[0.36, 0.85, 0.26, 0, 0.425, 0, 0xd9622b], [0.56, 0.6, 0.3, 0, 1.15, 0, 0xd9622b], [0.28, 0.3, 0.28, 0, 1.62, 0, 0xf0a27e]]),
-  new THREE.MeshLambertMaterial({ vertexColors: true }), MAP.targets.length);
+  new THREE.MeshLambertMaterial({ vertexColors: true }), CORE.targets.length);
 targetMesh.castShadow = targetMesh.receiveShadow = true;
-const targets = MAP.targets.map((t, i) => {
+const targets = CORE.targets.map((t, i) => {
   targetMesh.setColorAt(i, tint.setRGB(1, 1, 1));
   return { ...t, i, homeX: t.x, health: T.target.health, dead: 0, flash: 0, lit: false, tilt: 0, flinch: 0, phase: i, k: 1 };
 });
 
 // ---------------------------------------------------------------- state
-const player = { pos: V(), vel: V(), grounded: true, height: T.player.standHeight, crouched: false, coyote: 0, jumpWait: 0, sprinting: false, stride: 0, facing: 0, stepLag: 0 };
-const look = { yaw: 0, pitch: -0.05, side: 1, aim: 0, dist: T.camera.distance, shoulder: T.camera.shoulder, fov: T.camera.fov, pivotY: T.camera.standPivot, settle: 0, settleYaw: 0, kick: 0, kickYaw: 0, speed: 1, smooth: 0, turn: 0, tilt: 0, x: 0, z: 0, reach: T.camera.shoulder };
-const rifle = { ammo: T.rifle.magazine, cooldown: 0, reload: 0, bloom: 0, sinceShot: 9, burst: 0, click: 0 };
+// The player, view and rifle live in the Blood core's memory; these read and write it in place.
+const player = Object.assign(CORE.player, { pos: CORE.link(V(), { x: "px", y: "py", z: "pz" }), vel: CORE.link(V(), { x: "vx", y: "vy", z: "vz" }), height: T.player.standHeight, grounded: true, stride: 0, facing: 0 });
+const look = Object.assign(CORE.look, { pitch: -0.05, side: 1, dist: T.camera.distance, shoulder: T.camera.shoulder, reach: T.camera.shoulder, fov: T.camera.fov, pivotY: T.camera.standPivot, speed: 1 });
+const rifle = Object.assign(CORE.rifle, { ammo: T.rifle.magazine, sinceShot: 9 });
 const score = { downs: 0, shots: 0, hits: 0 };
 const input = { keys: new Set(), fire: false, aim: false, crouch: false };
 let playing = false;
@@ -86,213 +84,50 @@ let playing = false;
 const online = { on: false, health: 100, dead: 0, safe: 0, calm: 9, deaths: 0, downs: 0, round: 0, fresh: true, rest: 0, by: "", wait: 0, hits: new Map() };
 const foes = () => online.on ? others.list : targets;
 
-function respawn(s = online.on ? openSpawn() : MAP.spawn) {
+function respawn(s = online.on ? openSpawn() : SPAWNS[0]) {
   player.pos.set(s.x, s.y, s.z); player.vel.set(0, 0, 0);
   player.grounded = true; player.stepLag = 0; player.facing = look.yaw = s.yaw; look.pitch = -0.05; look.settle = look.settleYaw = look.kick = look.kickYaw = look.turn = look.tilt = 0; look.x = s.x; look.z = s.z;
 }
 
-// ---------------------------------------------------------------- movement
+// ---------------------------------------------------------------- movement and camera
+// The rules are in core/game.blood. This passes on the keys and shows the result.
 const NO_KEYS = new Set();
-function movePlayer(dt) {
-  const p = player, c = T.player, k = online.dead > 0 ? NO_KEYS : input.keys;
-  const f = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
-  const r = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
-  const len = Math.hypot(f, r) || 1, sin = Math.sin(look.yaw), cos = Math.cos(look.yaw);
-  const wx = (-sin * f + cos * r) / len, wz = (-cos * f - sin * r) / len;
-
-  // crouch: shrink at once, stand up only where there is headroom
-  if (input.crouch) p.crouched = true;
-  else if (p.crouched && WORLD.ceilingAt(p.pos.x, p.pos.y + c.crouchHeight, p.pos.z, c.halfWidth) >= p.pos.y + c.standHeight) p.crouched = false;
-  p.height = p.crouched ? c.crouchHeight : c.standHeight;
-
-  const wantsSprint = (k.has("ShiftLeft") || k.has("ShiftRight")) && f > 0;
-  p.sprinting = wantsSprint && !input.aim && !(input.fire && rifle.reload <= 0) && !p.crouched; // reloading on the run is fine
-  const speed = p.crouched ? c.crouchSpeed : input.aim ? c.aimSpeed : p.sprinting ? c.sprintSpeed : c.walkSpeed;
-  const go = f || r ? speed : 0, dvx = wx * go - p.vel.x, dvz = wz * go - p.vel.z, dv = Math.hypot(dvx, dvz);
-  if (dv > 0) { // speed eases in and out on the ground; in the air it changes at a steady rate
-    const q = !p.grounded ? Math.min(1, c.airAccel * dt / dv) : dv < 0.02 ? 1 : ease(go ? c.startRate : c.stopRate, dt);
-    p.vel.x += dvx * q; p.vel.z += dvz * q;
-  }
-
-  // jump, with a little forgiveness on both sides of the ledge
-  p.coyote = p.grounded ? c.coyoteTime : p.coyote - dt;
-  p.jumpWait -= dt;
-  if (p.jumpWait > 0 && p.coyote > 0) { p.vel.y = c.jumpSpeed; p.grounded = false; p.coyote = p.jumpWait = 0; }
-
-  const step = p.grounded ? c.stepHeight : c.airStepHeight;
-  const vx = p.vel.x, vz = p.vel.z;
-  if (!slide("x", vx * dt, step) && Math.abs(wx) > 0.7 && roundCorner("x", "z", vx * dt, step, dt)) p.vel.x = vx;
-  if (!slide("z", vz * dt, step) && Math.abs(wz) > 0.7 && roundCorner("z", "x", vz * dt, step, dt)) p.vel.z = vz;
-  if (!online.on) for (const t of targets) if (!t.dead) {
-    const dx = p.pos.x - t.x, dz = p.pos.z - t.z, d = Math.hypot(dx, dz) || 1e-3;
-    const gap = c.halfWidth + T.target.radius - d;
-    if (gap > 0 && Math.abs(p.pos.y - t.y) < 1.7) { slide("x", dx / d * gap, step); slide("z", dz / d * gap, step); }
-  }
-
-  // vertical
-  const oldY = p.pos.y;
-  if (!p.grounded) p.vel.y -= c.gravity * dt;
-  let y = oldY + p.vel.y * dt;
-  const roof = WORLD.ceilingAt(p.pos.x, oldY + p.height, p.pos.z, c.halfWidth);
-  if (y + p.height > roof) { y = roof - p.height; p.vel.y = Math.min(0, p.vel.y); }
-  const ground = WORLD.groundAt(p.pos.x, oldY, p.pos.z, c.halfWidth, step);
-  const stick = p.grounded ? c.stepHeight : 0; // follow ramps and stairs down without hopping
-  if (p.vel.y <= 0 && y <= ground + stick) {
-    if (p.grounded) p.stepLag += y - ground; // the camera catches up smoothly
-    y = ground; p.vel.y = 0; p.grounded = true;
-  } else p.grounded = false;
-  p.pos.y = y;
-  if (y < -20) respawn();
-}
-function fits(x, z, step) {
-  const y = player.pos.y, r = T.player.halfWidth, h = player.height;
-  if (WORLD.blocked(x, y, z, r, h, step)) return false;
-  const g = WORLD.groundAt(x, y, z, r, step); // stepping up must leave room for the head
-  return !(g > y + 1e-3 && WORLD.blocked(x, g, z, r, h, 0.05));
-}
-// Try one axis. If a wall is there, stay put and lose that speed.
-function slide(axis, amount, step) {
-  const p = player, old = p.pos[axis];
-  p.pos[axis] = old + amount;
-  if (fits(p.pos.x, p.pos.z, step)) return true;
-  p.pos[axis] = old; p.vel[axis] = 0; return false;
-}
-// Blocked by just the edge of something? Drift sideways past it instead of stopping dead.
-function roundCorner(axis, across, amount, step, dt) {
-  const p = player.pos, c = T.player;
-  for (let o = 0.1; o <= c.cornerReach + 1e-6; o += 0.1) for (let s = -1; s <= 1; s += 2) {
-    const a = p[axis] + amount, b = p[across] + o * s;
-    if (axis === "x" ? fits(a, b, step) : fits(b, a, step)) {
-      const keep = player.vel[across], moved = slide(across, s * Math.min(o, c.cornerSpeed * dt), step);
-      player.vel[across] = keep; return moved;
-    }
-  }
-  return false;
-}
-
-// ---------------------------------------------------------------- camera
-// Everything below runs every frame, so vectors are reused instead of created.
-const viewDir = (yaw, pitch, to) => to.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-const right = V(), dir = V(), back = V(), camUp = V(), from = V(), feeler = V();
-const PROBES = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
-const pivot = V();
-function moveCamera(dt) {
-  const c = T.camera, p = player;
-  look.aim += ((input.aim ? 1 : 0) - look.aim) * ease(16, dt);
-  look.pivotY += ((p.crouched ? c.crouchPivot : c.standPivot) - look.pivotY) * ease(14, dt);
-  look.shoulder += (look.side * (input.aim ? c.aimShoulder : c.shoulder) - look.shoulder) * ease(12, dt);
-  look.fov += ((input.aim ? c.aimFov : p.sprinting ? c.sprintFov : c.fov) - look.fov) * ease(input.aim ? c.aimZoomRate : c.zoomRate, dt);
-  p.stepLag *= 1 - ease(c.stepFollow, dt); p.stepLag = clamp(p.stepLag, -0.6, 0.6);
-
-  // slide the pivot out to the shoulder, then pull back, stopping short of walls each time
-  right.set(Math.cos(look.yaw), 0, -Math.sin(look.yaw)); viewDir(look.yaw, look.pitch, dir);
-  // trail the body a little, so starts, stops and bumps are rounded off
-  if (Math.hypot(p.pos.x - look.x, p.pos.z - look.z) > 2) { look.x = p.pos.x; look.z = p.pos.z; }
-  const trail = ease(c.follow + (c.aimFollow - c.follow) * look.aim, dt);
-  look.x += (p.pos.x - look.x) * trail; look.z += (p.pos.z - look.z) * trail;
-  pivot.set(look.x, p.pos.y + look.pivotY + p.stepLag, look.z);
-  const s = Math.sign(look.shoulder) || 1, reach = Math.abs(look.shoulder);
-  const side = WORLD.castSolids(pivot, from.copy(right).multiplyScalar(s), reach + c.radius).distance;
-  const open = Math.min(reach, Math.max(0, side - c.radius));
-  look.reach = open < look.reach ? open : look.reach + (open - look.reach) * ease(12, dt); // never through a wall, and no pop on the way out
-  pivot.addScaledVector(right, s * look.reach);
-
-  back.copy(dir).negate(); camUp.crossVectors(right, dir);
-  const full = c.distance + (c.aimDistance - c.distance) * look.aim;
-  let room = full, soft = full;
-  // feel for walls to either side and start moving in before one gets in the way
-  for (const [angle, ignore] of c.whiskers) {
-    feeler.copy(back).applyAxisAngle(UP, angle);
-    const d = Math.max(0.05, WORLD.castSolids(pivot, feeler, full + c.radius).distance - c.radius);
-    if (d < full) soft = Math.min(soft, d + (full - d) * ignore);
-  }
-  for (const [a, b] of PROBES) {
-    from.copy(pivot).addScaledVector(right, a * c.radius * 0.8).addScaledVector(camUp, b * c.radius * 0.8);
-    room = Math.min(room, Math.max(0.05, WORLD.castSolids(from, back, room + c.radius).distance - c.radius));
-  }
-  soft = Math.min(soft, room);
-  look.dist = Math.min(room, look.dist + (soft - look.dist) * ease(soft < look.dist ? c.pushRate : c.returnRate, dt)); // never behind a wall
-  camera.position.copy(pivot).addScaledVector(back, look.dist);
-  camera.rotation.set(look.pitch, look.yaw, 0);
+function move(dt) {
+  const k = online.dead > 0 ? NO_KEYS : input.keys, on = (a, b) => k.has(a) || k.has(b) ? 1 : 0;
+  CORE.set({ forward: on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown"), sideways: on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft"), want_sprint: on("ShiftLeft", "ShiftRight"),
+    want_crouch: input.crouch, want_aim: input.aim, want_fire: input.fire && online.dead <= 0, solid_targets: !online.on });
+  CORE.move(foes(), dt);
+  if (player.pos.y < -20) respawn();
+  camera.position.set(CORE.get("eye_x"), CORE.get("eye_y"), CORE.get("eye_z")); camera.rotation.set(look.pitch, look.yaw, 0);
   if (Math.abs(camera.fov - look.fov) > 0.01) { camera.fov = look.fov; camera.updateProjectionMatrix(); }
   body.visible = look.dist > 0.75;
 }
+const viewDir = (yaw, pitch, to) => to.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
 // ---------------------------------------------------------------- shooting
-// Nearest thing along a ray, walls or targets, written into the record passed in.
-const newHit = () => ({ distance: Infinity, target: null, head: false, point: V(), normal: V() });
-function castAll(o, d, range, to) {
-  const h = WORLD.castSolids(o, d, range), pad = T.rifle.hitPadding;
-  to.target = null; to.head = false;
-  if (h.distance === Infinity) h.distance = range + 1e-6;
-  for (const t of foes()) if (!t.dead)
-    for (const [w, y0, y1, dp, isHead] of HITBOXES)
-      if (WORLD.rayBox(o, d, t.x - w - pad, t.y + y0 * t.k, t.z - dp - pad, t.x + w + pad, t.y + y1 * t.k + (isHead ? pad : 0), t.z + dp + pad)) { to.target = t; to.head = isHead; }
-  to.distance = h.distance > range ? Infinity : h.distance;
-  to.normal.set(h.nx, h.ny, h.nz);
-  to.point.copy(o).addScaledVector(d, Math.min(range, h.distance));
-  return to;
+const shotDir = V(), tip = V(), result = { hit: null, end: V(), obstructed: false }, struck = { point: V(), normal: V(), target: null, head: false };
+function landing(list) { // read the answer to the last shot or trace
+  const n = CORE.get("struck");
+  result.end.set(CORE.get("end_x"), CORE.get("end_y"), CORE.get("end_z")); result.obstructed = !!CORE.get("obstructed");
+  struck.point.copy(result.end); struck.normal.set(CORE.get("nx"), CORE.get("ny"), CORE.get("nz"));
+  struck.target = n >= 0 ? list[n] : null; struck.head = !!CORE.get("head"); result.hit = n > -2 ? struck : null; return result;
 }
-const seen = newHit(), path = newHit(), chest = V(), aimLine = V(), result = { hit: null, end: V(), obstructed: false };
-// The crosshair picks the spot, then the bullet flies there from the player, so cover really blocks shots.
-function trace(line) {
-  castAll(pivot, line, T.rifle.range, seen);
-  chest.set(player.pos.x, player.pos.y + (player.crouched ? T.rifle.crouchMuzzle : T.rifle.standMuzzle), player.pos.z);
-  aimLine.copy(seen.point).sub(chest); const far = aimLine.length();
-  castAll(chest, aimLine.divideScalar(far || 1), far + 0.05, path);
-  const landed = path.distance < Infinity;
-  result.hit = landed ? path : seen.distance < Infinity ? seen : null;
-  result.end.copy(landed ? path.point : seen.point);
-  result.obstructed = landed && path.distance < far - 0.3;
-  return result;
-}
-function spreadNow() {
-  const r = T.rifle, speed = Math.hypot(player.vel.x, player.vel.z);
-  const steady = r.hipSpread + (r.aimSpread - r.hipSpread) * look.aim + rifle.bloom * (1 + (r.aimBloom - 1) * look.aim)
-    + r.moveSpread * clamp(speed / T.player.walkSpeed, 0, 1.5) * (1 - look.aim * 0.6);
-  return steady * (player.crouched ? r.crouchSpread : 1) + (player.grounded ? 0 : r.airSpread);
-}
-// Each kick is played over a few frames, then most of it settles back once firing stops.
-function updateRecoil(dt) {
-  const r = T.rifle, snap = ease(r.recoilSnap, dt), up = look.kick * snap, side = look.kickYaw * snap;
-  look.kick -= up; look.kickYaw -= side;
-  const old = look.pitch; look.pitch = clamp(look.pitch + up, T.camera.minPitch, T.camera.maxPitch); look.yaw += side;
-  look.settle += (look.pitch - old) * r.recoilReturn; look.settleYaw += side * r.recoilReturn;
-  if (rifle.sinceShot > r.returnDelay) {
-    const e = ease(r.returnSpeed, dt), p = look.settle * e, y = look.settleYaw * e;
-    look.settle -= p; look.pitch -= p; look.settleYaw -= y; look.yaw -= y;
-  }
-}
+function trace(line) { const list = foes(); CORE.trace(list, line); return landing(list); }
 function updateRifle(dt) {
-  const r = T.rifle, wants = online.dead <= 0 && (input.fire || rifle.click > 0);
-  rifle.cooldown -= dt; rifle.sinceShot += dt; rifle.click -= dt;
-  if (rifle.sinceShot > r.bloomDelay) rifle.bloom = Math.max(0, rifle.bloom - r.bloomRecovery * dt);
-  if (rifle.sinceShot > 0.25) rifle.burst = 0;
-  if (rifle.reload > 0) {
-    rifle.reload -= dt; rifle.cooldown = Math.max(0, rifle.cooldown);
-    if (rifle.reload <= 0) { rifle.ammo = r.magazine; rifle.burst = 0; sound.reloaded(); }
-    return;
-  }
-  if (rifle.ammo === 0) { if (wants || rifle.sinceShot > 0.3) reload(); return; }
-  // leftover time carries into the next shot, so the fire rate is the same at every frame rate
-  if (wants && rifle.cooldown <= 0) shoot(); else if (!wants) rifle.cooldown = Math.max(0, rifle.cooldown);
+  if (online.dead > 0) rifle.click = 0;
+  const list = foes(), before = rifle.reload; CORE.fire(list, dt);
+  if (before > 0 && rifle.reload <= 0) sound.reloaded(); else if (before <= 0 && rifle.reload > 0) sound.reload();
+  if (CORE.get("fired")) showShot(landing(list));
 }
-function reload() { if (rifle.reload <= 0 && rifle.ammo < T.rifle.magazine) { rifle.reload = T.rifle.reloadTime; rifle.click = 0; sound.reload(); } }
-const shotDir = V(), tip = V();
-function shoot() {
-  const r = T.rifle, a = Math.random() * Math.PI * 2, s = Math.random() * spreadNow(); // shots gather towards the middle
-  rifle.ammo--; rifle.cooldown += 1 / r.shotsPerSecond; rifle.sinceShot = 0; rifle.click = 0; score.shots++;
-  const { hit, end } = trace(viewDir(look.yaw - Math.cos(a) * s / Math.max(0.3, Math.cos(look.pitch)), look.pitch + Math.sin(a) * s, shotDir));
+function reload() { if (CORE.reload()) sound.reload(); }
+function showShot({ hit, end }) {
+  score.shots++;
   if (hit) {
     if (hit.target) damage(hit.target, hit.head); else leaveMark(hit);
     burst(hit.point, hit.normal, hit.target ? (hit.head ? 0xffd34d : 0xe8712f) : 0xf2efe6);
   }
   body.rotation.y = player.facing = look.yaw; body.updateMatrixWorld(true);
   drawTracer(muzzle.getWorldPosition(tip), end);
-  const k = (1 + (r.aimRecoil - 1) * look.aim) * (player.crouched ? r.crouchRecoil : 1);
-  look.kick += r.recoilUp * k * (rifle.burst < r.climbShots ? 1 : r.lateClimb);
-  look.kickYaw -= r.recoilSide * k * r.sidePattern[rifle.burst % r.sidePattern.length];
-  rifle.burst++; rifle.bloom = Math.min(r.bloomMax, rifle.bloom + r.bloomPerShot);
   sound.shot(rifle.ammo);
   if (online.on) { online.safe = 0; SHOT.setFloat32(1, end.x); SHOT.setFloat32(5, end.y); SHOT.setFloat32(9, end.z); SHOT.setUint8(13, hit ? 1 : 0); NET.direct(SHOT.buffer); }
 }
@@ -460,7 +295,7 @@ function drawHud(dt) {
   if (online.on) { put("health", String(Math.ceil(online.health))); flag("life", "low", online.health <= 35); flag("hurt", "on", online.dead > 0 || online.calm < 0.25); }
   put("downs", String(online.on ? online.downs : score.downs)); put("acc", score.shots ? Math.round(100 * score.hits / score.shots) + "%" : "0%");
   flag("gun", "low", !loading && rifle.ammo <= 6);
-  const px = Math.tan(spreadNow()) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2, gap = clamp(px, 3, 90).toFixed(1) + "px";
+  const px = Math.tan(CORE.spread()) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2, gap = clamp(px, 3, 90).toFixed(1) + "px";
   if (changed("gap", gap)) ui.cross.style.setProperty("--gap", gap);
   const t = trace(viewDir(look.yaw, look.pitch, shotDir));
   flag("cross", "off", player.sprinting); flag("cross", "on", !!t.hit?.target);
@@ -482,16 +317,6 @@ const lookBy = (dx, dy) => {
   const k = T.camera.sensitivity * look.speed * (1 + (T.camera.aimSensitivityScale - 1) * look.aim);
   look.turn -= dx * k; look.tilt -= dy * k;
 };
-function updateLook(dt) {
-  const c = T.camera, time = c.smoothTime * look.smooth * (1 + (c.aimSmoothScale - 1) * look.aim);
-  const q = time > 0.001 ? ease(1 / time, dt) : 1, turn = look.turn * q, tilt = look.tilt * q;
-  look.turn -= turn; look.tilt -= tilt;
-  look.yaw += turn; const old = look.pitch;
-  // steering against the kick counts as recoil control, so it is not undone afterwards
-  if (turn * look.settleYaw < 0) look.settleYaw = Math.sign(look.settleYaw) * Math.max(0, Math.abs(look.settleYaw) - Math.abs(turn));
-  look.pitch = clamp(look.pitch + tilt, c.minPitch, c.maxPitch);
-  if (look.pitch < old) look.settle = Math.max(0, look.settle - (old - look.pitch));
-}
 const letGo = () => { input.keys.clear(); input.fire = input.aim = false; rifle.click = look.turn = look.tilt = 0; };
 function setPlaying(on) {
   playing = on; letGo();
@@ -692,9 +517,11 @@ $("copy").addEventListener("click", async () => {
 });
 
 let redraw = true; // a paused game draws once, then rests
+// Resolution drops a level when frames run slow, and comes back when there is room.
+const QUALITY = { levels: [1, 0.85, 0.7, 0.55], maxPixelRatio: 1.5, slowFrame: 1 / 52, fastFrame: 1 / 58 };
 const quality = { level: 0, from: 0, before: 0, frames: 0, time: 0, calm: 0, raises: 0, locked: false };
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, T.quality.maxPixelRatio) * T.quality.levels[quality.level]); renderer.setSize(innerWidth, innerHeight, false);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY.maxPixelRatio) * QUALITY.levels[quality.level]); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / Math.max(1, innerHeight); camera.updateProjectionMatrix(); redraw = true;
 }
 addEventListener("resize", resize);
@@ -702,7 +529,7 @@ const setLevel = n => { quality.level = n; resize(); };
 // Judge the last 45 frames. Slow: lower the resolution. If the lowest level is no faster, the graphics
 // chip was not the limit (a 30 Hz screen, say), so go back to full sharpness and leave it there.
 function watchQuality(gapTime) {
-  const q = quality, c = T.quality, last = c.levels.length - 1;
+  const q = quality, c = QUALITY, last = c.levels.length - 1;
   if (q.locked || gapTime > 0.25) return;
   q.time += gapTime; if (++q.frames < 45) return;
   const mean = q.time / q.frames; q.frames = q.time = 0;
@@ -716,10 +543,8 @@ function watchQuality(gapTime) {
 
 // ---------------------------------------------------------------- loop
 function update(dt) {
-  updateLook(dt); if (online.on) updateOnline(dt);
-  const n = Math.max(1, Math.ceil(dt * 120)); // small steps keep collisions solid at any frame rate
-  for (let i = 0; i < n; i++) movePlayer(dt / n);
-  updateRecoil(dt); moveCamera(dt); updateTargets(dt); updateRifle(dt); animate(dt); updateTracers(dt); updateSparks(dt);
+  if (online.on) updateOnline(dt);
+  move(dt); updateTargets(dt); updateRifle(dt); animate(dt); updateTracers(dt); updateSparks(dt);
   camera.updateMatrixWorld();
   drawHud(dt);
 }
@@ -744,4 +569,4 @@ respawn(); resize(); updateTargets(0); warmUp(); home.enter();
 $("play").disabled = $("match").disabled = false; $("play").textContent = "Play"; showOnline();
 requestAnimationFrame(frame);
 window.game = { player, look, rifle, score, targets, input, update, respawn, renderer, setPlaying, quality, trace, lookBy, camera, home, body, online, others, SPAWNS }; // handle for testing in the console
-}
+}).catch(e => setTimeout(() => { throw e; }));

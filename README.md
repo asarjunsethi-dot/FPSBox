@@ -5,6 +5,14 @@ A third person shooter that runs in the browser. Play alone against targets, or 
 ![Home screen](docs/screenshots/home.png)
 ![Online play](docs/screenshots/online-play.png)
 
+## Built in Blood
+
+The rules of the game are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly: the arena, collisions, movement, camera, aiming, recoil and every feel number. They live in `core/`.
+
+JavaScript does what only the browser can: drawing with three.js, sound, keys and mouse, the page, and the online connection.
+
+The compiled file, `public/core.wasm`, is kept here, so playing or deploying needs no Blood compiler.
+
 ## How online play works
 
 1. **Play with friends** makes a room with a private link.
@@ -35,6 +43,12 @@ npm start
 ```
 Open http://localhost:8080 in two windows. A small stand in for Supabase runs on your computer.
 
+To change the rules, [install Blood](https://github.com/anomalyco/blood) 0.0.28, the version this was built with, then check, test and compile:
+
+```bash
+npm run core
+```
+
 ```bash
 npm test
 ```
@@ -42,9 +56,14 @@ Real browsers play each other, once directly and once relayed, and the online sc
 
 | Where | What |
 | --- | --- |
-| `public/js/tuning.js` | Every number that decides how the game feels |
-| `public/js/map.js` | The arena, as plain data |
-| `public/js/game.js` | Movement, camera, shooting, rounds |
+| `core/tuning.blood` | Every number that decides how the game feels |
+| `core/map.blood` | The arena, as plain data |
+| `core/world.blood` | Collisions and rays |
+| `core/game.blood` | Looking, moving, the camera, the rifle |
+| `core/tests.blood` | Checks on the rules |
+| `public/js/core.js` | The bridge between Blood and the browser |
+| `public/js/world.js` | Drawing the arena |
+| `public/js/game.js` | Drawing players and effects, sound, input, rounds |
 | `public/js/net.js` | Rooms and messages |
 | `public/js/others.js` | Drawing the other players smoothly |
 | `public/js/home.js` | Home screen |

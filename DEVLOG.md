@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 30 December 2026: rules rewritten in Blood
+
+- Arena, collisions, movement, camera, rifle and feel numbers moved from JavaScript to Blood 0.0.28, compiled to an 85 KB WebAssembly file.
+- It plays exactly as before: 18,000 scripted frames through the old and new rules differ by at most 0.00000000000003.
+- The game's own code went from about 0.034 ms to 0.020 ms a frame. Drawing is still nearly all of the work, so do not expect a visibly higher frame rate from this.
+- The rules use no new memory while playing; the compiler enforces it.
+- Tests: 7 in Blood, and the 20 online checks again, direct and relayed.
+
+![Single player](docs/screenshots/single-player.png)
+
 ## 30 December 2026: online play
 
 - Rooms by link, up to six players, first to 15, health, respawns, score list with ping.

@@ -1,0 +1,503 @@
+/// The rules: looking, moving, the camera and the rifle. The browser owns the memory and calls in once a frame.
+namespace greybox
+
+/// Everything that changes from frame to frame. All numbers, so the browser can read it in place; yes and no are 1 and 0.
+@repr(C) @derive(Copy, std.Json)
+pub struct State {
+    // asked for by the player
+    pub forward: f64
+    pub sideways: f64
+    pub want_crouch: f64
+    pub want_aim: f64
+    pub want_fire: f64
+    pub want_sprint: f64
+    pub solid_targets: f64
+    // the body
+    pub px: f64
+    pub py: f64
+    pub pz: f64
+    pub vx: f64
+    pub vy: f64
+    pub vz: f64
+    pub grounded: f64
+    pub height: f64
+    pub crouched: f64
+    pub coyote: f64
+    pub jump_wait: f64
+    pub sprinting: f64
+    pub step_lag: f64
+    // the view
+    pub yaw: f64
+    pub pitch: f64
+    pub side: f64
+    pub aim: f64
+    pub dist: f64
+    pub shoulder: f64
+    pub fov: f64
+    pub pivot_y: f64
+    pub settle: f64
+    pub settle_yaw: f64
+    pub kick: f64
+    pub kick_yaw: f64
+    pub smooth: f64
+    pub turn: f64
+    pub tilt: f64
+    pub follow_x: f64
+    pub follow_z: f64
+    pub reach: f64
+    // the rifle
+    pub ammo: f64
+    pub cooldown: f64
+    pub reload: f64
+    pub bloom: f64
+    pub since_shot: f64
+    pub burst: f64
+    pub click: f64
+    // answers
+    pub pivot_x: f64
+    pub pivot_height: f64
+    pub pivot_z: f64
+    pub eye_x: f64
+    pub eye_y: f64
+    pub eye_z: f64
+    pub fired: f64
+    pub end_x: f64
+    pub end_y: f64
+    pub end_z: f64
+    pub nx: f64
+    pub ny: f64
+    pub nz: f64
+    /// What was hit: -2 nothing, -1 a wall, or the number of the target.
+    pub struck: f64
+    pub head: f64
+    pub obstructed: f64
+}
+
+/// Someone who can be hit: feet position, 1 when out of play, and height as a share of standing.
+@repr(C) @derive(Copy)
+pub struct Foe {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub dead: f64
+    pub k: f64
+}
+
+/// Half width, bottom, top, half depth. The first is the head.
+const HITBOXES: [[f64; 4]; 3] = [[0.14, 1.47, 1.77, 0.14], [0.28, 0.85, 1.45, 0.15], [0.18, 0.0, 0.85, 0.13]]
+
+fn yes(v: f64) -> bool { v != 0.0 }
+fn flag(v: bool) -> f64 { if v { 1.0 } else { 0.0 } }
+fn ease(rate: f64, dt: f64) -> f64 { 1.0 - std.f64.exp(-rate * dt) }
+fn clamp(v: f64, lo: f64, hi: f64) -> f64 { std.f64.min(hi, std.f64.max(lo, v)) }
+fn size(v: f64) -> f64 { if v < 0.0 { -v } else { v } }
+fn sign(v: f64) -> f64 { if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { 0.0 } }
+
+fn view_dir(yaw: f64, pitch: f64) -> Vec3 {
+    let c = std.f64.cos(pitch)
+    Vec3 { x: -std.f64.sin(yaw) * c, y: std.f64.sin(pitch), z: -std.f64.cos(yaw) * c }
+}
+
+// ---- looking
+
+fn turn_view(mut s: State, dt: f64) {
+    let c = CameraTuning {}
+    let time = c.smooth_time * s.smooth * (1.0 + (c.aim_smooth_scale - 1.0) * s.aim)
+    let q = if time > 0.001 { ease(1.0 / time, dt) } else { 1.0 }
+    let turn = s.turn * q
+    let tilt = s.tilt * q
+    s.turn -= turn
+    s.tilt -= tilt
+    s.yaw += turn
+    let old = s.pitch
+    // steering against the kick counts as recoil control, so it is not undone afterwards
+    if turn * s.settle_yaw < 0.0 { s.settle_yaw = sign(s.settle_yaw) * std.f64.max(0.0, size(s.settle_yaw) - size(turn)) }
+    s.pitch = clamp(s.pitch + tilt, c.min_pitch, c.max_pitch)
+    if s.pitch < old { s.settle = std.f64.max(0.0, s.settle - (old - s.pitch)) }
+}
+
+/// Each kick is played over a few frames, then most of it settles back once firing stops.
+fn settle_recoil(mut s: State, dt: f64) {
+    let r = RifleTuning {}
+    let c = CameraTuning {}
+    let snap = ease(r.recoil_snap, dt)
+    let up = s.kick * snap
+    let side = s.kick_yaw * snap
+    s.kick -= up
+    s.kick_yaw -= side
+    let old = s.pitch
+    s.pitch = clamp(s.pitch + up, c.min_pitch, c.max_pitch)
+    s.yaw += side
+    s.settle += (s.pitch - old) * r.recoil_return
+    s.settle_yaw += side * r.recoil_return
+    if s.since_shot > r.return_delay {
+        let e = ease(r.return_speed, dt)
+        let p = s.settle * e
+        let y = s.settle_yaw * e
+        s.settle -= p
+        s.pitch -= p
+        s.settle_yaw -= y
+        s.yaw -= y
+    }
+}
+
+// ---- moving
+
+fn fits(solids: [Solid], s: State, x: f64, z: f64, step: f64) -> bool {
+    let r = PlayerTuning {}.half_width
+    if blocked(solids, x, s.py, z, r, s.height, step) { return false }
+    let g = ground_at(solids, x, s.py, z, r, step) // stepping up must leave room for the head
+    !(g > s.py + 0.001 && blocked(solids, x, g, z, r, s.height, 0.05))
+}
+
+/// Try one way. If a wall is there, stay put and lose that speed.
+fn slide(solids: [Solid], mut s: State, along_x: bool, amount: f64, step: f64) -> bool {
+    let x = if along_x { s.px + amount } else { s.px }
+    let z = if along_x { s.pz } else { s.pz + amount }
+    if fits(solids, s, x, z, step) {
+        s.px = x
+        s.pz = z
+        return true
+    }
+    if along_x { s.vx = 0.0 } else { s.vz = 0.0 }
+    false
+}
+
+/// Stopped by just the edge of something? Drift sideways past it instead of stopping dead.
+fn round_corner(solids: [Solid], mut s: State, along_x: bool, amount: f64, step: f64, dt: f64) -> bool {
+    let c = PlayerTuning {}
+    let o: f64 = 0.1
+    while o <= c.corner_reach + 0.000001 {
+        for way in 0..2u64 {
+            let to = if way == 0 { -1.0 } else { 1.0 }
+            let x = if along_x { s.px + amount } else { s.px + o * to }
+            let z = if along_x { s.pz + o * to } else { s.pz + amount }
+            if fits(solids, s, x, z, step) {
+                let vx = s.vx
+                let vz = s.vz
+                let moved = slide(solids, mut s, !along_x, to * std.f64.min(o, c.corner_speed * dt), step)
+                if along_x { s.vz = vz } else { s.vx = vx }
+                return moved
+            }
+        }
+        o += 0.1
+    }
+    false
+}
+
+fn move_player(solids: [Solid], foes: [Foe], mut s: State, dt: f64) {
+    let c = PlayerTuning {}
+    let f = s.forward
+    let r = s.sideways
+    let long = std.f64.hypot(f, r)
+    let len = if long == 0.0 { 1.0 } else { long }
+    let sin = std.f64.sin(s.yaw)
+    let cos = std.f64.cos(s.yaw)
+    let wx = (-sin * f + cos * r) / len
+    let wz = (-cos * f - sin * r) / len
+
+    // crouch: shrink at once, stand up only where there is headroom
+    if yes(s.want_crouch) { s.crouched = 1.0 }
+    else if yes(s.crouched) && ceiling_at(solids, s.px, s.py + c.crouch_height, s.pz, c.half_width) >= s.py + c.stand_height { s.crouched = 0.0 }
+    let low = yes(s.crouched)
+    s.height = if low { c.crouch_height } else { c.stand_height }
+
+    // reloading on the run is fine
+    let sprint = yes(s.want_sprint) && f > 0.0 && !yes(s.want_aim) && !(yes(s.want_fire) && s.reload <= 0.0) && !low
+    s.sprinting = flag(sprint)
+    let speed = if low { c.crouch_speed } else if yes(s.want_aim) { c.aim_speed } else if sprint { c.sprint_speed } else { c.walk_speed }
+    let go = if f != 0.0 || r != 0.0 { speed } else { 0.0 }
+    let dvx = wx * go - s.vx
+    let dvz = wz * go - s.vz
+    let dv = std.f64.hypot(dvx, dvz)
+    if dv > 0.0 { // speed eases in and out on the ground; in the air it changes at a steady rate
+        let q = if !yes(s.grounded) { std.f64.min(1.0, c.air_accel * dt / dv) }
+            else if dv < 0.02 { 1.0 }
+            else { ease(if go > 0.0 { c.start_rate } else { c.stop_rate }, dt) }
+        s.vx += dvx * q
+        s.vz += dvz * q
+    }
+
+    // jump, with a little forgiveness on both sides of the ledge
+    s.coyote = if yes(s.grounded) { c.coyote_time } else { s.coyote - dt }
+    s.jump_wait -= dt
+    if s.jump_wait > 0.0 && s.coyote > 0.0 {
+        s.vy = c.jump_speed
+        s.grounded = 0.0
+        s.coyote = 0.0
+        s.jump_wait = 0.0
+    }
+
+    let step = if yes(s.grounded) { c.step_height } else { c.air_step_height }
+    let vx = s.vx
+    let vz = s.vz
+    if !slide(solids, mut s, true, vx * dt, step) && size(wx) > 0.7 && round_corner(solids, mut s, true, vx * dt, step, dt) { s.vx = vx }
+    if !slide(solids, mut s, false, vz * dt, step) && size(wz) > 0.7 && round_corner(solids, mut s, false, vz * dt, step, dt) { s.vz = vz }
+    if yes(s.solid_targets) {
+        for t in foes {
+            if yes(t.dead) { continue }
+            let dx = s.px - t.x
+            let dz = s.pz - t.z
+            let apart = std.f64.hypot(dx, dz)
+            let d = if apart == 0.0 { 0.001 } else { apart }
+            let gap = c.half_width + TargetTuning {}.radius - d
+            if gap > 0.0 && size(s.py - t.y) < 1.7 {
+                let _ = slide(solids, mut s, true, dx / d * gap, step)
+                let _ = slide(solids, mut s, false, dz / d * gap, step)
+            }
+        }
+    }
+
+    // up and down
+    let old = s.py
+    if !yes(s.grounded) { s.vy -= c.gravity * dt }
+    let y = old + s.vy * dt
+    let roof = ceiling_at(solids, s.px, old + s.height, s.pz, c.half_width)
+    if y + s.height > roof {
+        y = roof - s.height
+        s.vy = std.f64.min(0.0, s.vy)
+    }
+    let ground = ground_at(solids, s.px, old, s.pz, c.half_width, step)
+    let stick = if yes(s.grounded) { c.step_height } else { 0.0 } // follow ramps and stairs down without hopping
+    if s.vy <= 0.0 && y <= ground + stick {
+        if yes(s.grounded) { s.step_lag += y - ground } // the camera catches up smoothly
+        y = ground
+        s.vy = 0.0
+        s.grounded = 1.0
+    } else { s.grounded = 0.0 }
+    s.py = y
+}
+
+// ---- the camera
+
+fn move_camera(solids: [Solid], mut s: State, dt: f64) {
+    let c = CameraTuning {}
+    let aiming = yes(s.want_aim)
+    s.aim += (s.want_aim - s.aim) * ease(16.0, dt)
+    s.pivot_y += ((if yes(s.crouched) { c.crouch_pivot } else { c.stand_pivot }) - s.pivot_y) * ease(14.0, dt)
+    s.shoulder += (s.side * (if aiming { c.aim_shoulder } else { c.shoulder }) - s.shoulder) * ease(12.0, dt)
+    let fov = if aiming { c.aim_fov } else if yes(s.sprinting) { c.sprint_fov } else { c.fov }
+    s.fov += (fov - s.fov) * ease(if aiming { c.aim_zoom_rate } else { c.zoom_rate }, dt)
+    s.step_lag = clamp(s.step_lag * (1.0 - ease(c.step_follow, dt)), -0.6, 0.6)
+
+    let right = Vec3 { x: std.f64.cos(s.yaw), y: 0.0, z: -std.f64.sin(s.yaw) }
+    let dir = view_dir(s.yaw, s.pitch)
+    // trail the body a little, so starts, stops and bumps are rounded off
+    if std.f64.hypot(s.px - s.follow_x, s.pz - s.follow_z) > 2.0 {
+        s.follow_x = s.px
+        s.follow_z = s.pz
+    }
+    let trail = ease(c.follow + (c.aim_follow - c.follow) * s.aim, dt)
+    s.follow_x += (s.px - s.follow_x) * trail
+    s.follow_z += (s.pz - s.follow_z) * trail
+    let pivot = Vec3 { x: s.follow_x, y: s.py + s.pivot_y + s.step_lag, z: s.follow_z }
+
+    // slide out to the shoulder, then pull back, stopping short of walls each time
+    let way = if s.shoulder < 0.0 { -1.0 } else { 1.0 }
+    let want = size(s.shoulder)
+    let out = Vec3 { x: right.x * way, y: 0.0, z: right.z * way }
+    let open = std.f64.min(want, std.f64.max(0.0, cast_solids(solids, pivot, out, want + c.radius).distance - c.radius))
+    // never through a wall, and no pop on the way out
+    s.reach = if open < s.reach { open } else { s.reach + (open - s.reach) * ease(12.0, dt) }
+    pivot = pivot.plus(right, way * s.reach)
+
+    let back = Vec3 { x: -dir.x, y: -dir.y, z: -dir.z }
+    let up = Vec3 {
+        x: right.y * dir.z - right.z * dir.y,
+        y: right.z * dir.x - right.x * dir.z,
+        z: right.x * dir.y - right.y * dir.x,
+    }
+    let full = c.distance + (c.aim_distance - c.distance) * s.aim
+    let room: f64 = full
+    let soft: f64 = full
+    // feel for walls to either side and start moving in before one gets in the way
+    for i in 0..WHISKERS.len() {
+        let w = WHISKERS[i]
+        let sin = std.f64.sin(w[0])
+        let cos = std.f64.cos(w[0])
+        let feeler = Vec3 { x: back.x * cos + back.z * sin, y: back.y, z: back.z * cos - back.x * sin }
+        let d = std.f64.max(0.05, cast_solids(solids, pivot, feeler, full + c.radius).distance - c.radius)
+        if d < full { soft = std.f64.min(soft, d + (full - d) * w[1]) }
+    }
+    for i in 0..5u64 {
+        let a = if i == 1 { 1.0 } else if i == 2 { -1.0 } else { 0.0 }
+        let b = if i == 3 { 1.0 } else if i == 4 { -1.0 } else { 0.0 }
+        let from = pivot.plus(right, a * c.radius * 0.8).plus(up, b * c.radius * 0.8)
+        room = std.f64.min(room, std.f64.max(0.05, cast_solids(solids, from, back, room + c.radius).distance - c.radius))
+    }
+    soft = std.f64.min(soft, room)
+    let rate = if soft < s.dist { c.push_rate } else { c.return_rate }
+    s.dist = std.f64.min(room, s.dist + (soft - s.dist) * ease(rate, dt)) // never behind a wall
+    let eye = pivot.plus(back, s.dist)
+    s.pivot_x = pivot.x
+    s.pivot_height = pivot.y
+    s.pivot_z = pivot.z
+    s.eye_x = eye.x
+    s.eye_y = eye.y
+    s.eye_z = eye.z
+}
+
+// ---- shooting
+
+@derive(Copy)
+struct Strike { distance: f64, foe: f64, head: f64, hit: Hit, point: Vec3 }
+
+/// Nearest thing along a ray, walls or foes. The distance is infinite for a miss.
+fn cast_all(solids: [Solid], foes: [Foe], o: Vec3, d: Vec3, range: f64) -> Strike {
+    let pad = RifleTuning {}.hit_padding
+    let hit = cast_solids(solids, o, d, range)
+    if hit.distance == std.f64.INFINITY { hit.distance = range + 0.000001 }
+    let foe: f64 = -1.0
+    let head: f64 = 0.0
+    for n in 0..foes.len() {
+        let t = foes[n]
+        if yes(t.dead) { continue }
+        for i in 0..HITBOXES.len() {
+            let b = HITBOXES[i]
+            let lo = Vec3 { x: t.x - b[0] - pad, y: t.y + b[1] * t.k, z: t.z - b[3] - pad }
+            let hi = Vec3 { x: t.x + b[0] + pad, y: t.y + b[2] * t.k + (if i == 0 { pad } else { 0.0 }), z: t.z + b[3] + pad }
+            if ray_box(o, d, lo, hi, 0.0, mut hit) {
+                foe = n.to_f64()
+                head = flag(i == 0)
+            }
+        }
+    }
+    let missed = hit.distance > range
+    Strike {
+        distance: if missed { std.f64.INFINITY } else { hit.distance },
+        foe: if missed { -2.0 } else { foe },
+        head: head,
+        hit: hit,
+        point: o.plus(d, std.f64.min(range, hit.distance)),
+    }
+}
+
+/// The crosshair picks the spot, then the bullet flies there from the player, so cover really blocks shots.
+fn trace(solids: [Solid], foes: [Foe], mut s: State, line: Vec3) {
+    let r = RifleTuning {}
+    let seen = cast_all(solids, foes, Vec3 { x: s.pivot_x, y: s.pivot_height, z: s.pivot_z }, line, r.range)
+    let chest = Vec3 { x: s.px, y: s.py + (if yes(s.crouched) { r.crouch_muzzle } else { r.stand_muzzle }), z: s.pz }
+    let gap = seen.point.plus(chest, -1.0)
+    let far = std.f64.hypot(std.f64.hypot(gap.x, gap.y), gap.z)
+    let by = if far == 0.0 { 1.0 } else { far }
+    let path = cast_all(solids, foes, chest, Vec3 { x: gap.x / by, y: gap.y / by, z: gap.z / by }, far + 0.05)
+    let landed = path.distance < std.f64.INFINITY
+    let end = if landed { path } else { seen }
+    s.struck = end.foe
+    s.head = end.head
+    s.nx = end.hit.nx
+    s.ny = end.hit.ny
+    s.nz = end.hit.nz
+    s.end_x = end.point.x
+    s.end_y = end.point.y
+    s.end_z = end.point.z
+    s.obstructed = flag(landed && path.distance < far - 0.3)
+}
+
+fn spread(s: State) -> f64 {
+    let r = RifleTuning {}
+    let speed = std.f64.hypot(s.vx, s.vz)
+    let steady = r.hip_spread + (r.aim_spread - r.hip_spread) * s.aim + s.bloom * (1.0 + (r.aim_bloom - 1.0) * s.aim)
+        + r.move_spread * clamp(speed / PlayerTuning {}.walk_speed, 0.0, 1.5) * (1.0 - s.aim * 0.6)
+    steady * (if yes(s.crouched) { r.crouch_spread } else { 1.0 }) + (if yes(s.grounded) { 0.0 } else { r.air_spread })
+}
+
+fn shoot(solids: [Solid], foes: [Foe], mut s: State, chance_a: f64, chance_b: f64) {
+    let r = RifleTuning {}
+    let a = chance_a * std.f64.PI * 2.0
+    let off = chance_b * spread(s) // shots gather towards the middle
+    s.ammo -= 1.0
+    s.cooldown += 1.0 / r.shots_per_second
+    s.since_shot = 0.0
+    s.click = 0.0
+    s.fired = 1.0
+    let line = view_dir(s.yaw - std.f64.cos(a) * off / std.f64.max(0.3, std.f64.cos(s.pitch)), s.pitch + std.f64.sin(a) * off)
+    trace(solids, foes, mut s, line)
+    let k = (1.0 + (r.aim_recoil - 1.0) * s.aim) * (if yes(s.crouched) { r.crouch_recoil } else { 1.0 })
+    s.kick += r.recoil_up * k * (if s.burst < r.climb_shots { 1.0 } else { r.late_climb })
+    s.kick_yaw -= r.recoil_side * k * SIDE_PATTERN[s.burst.to_u64() % SIDE_PATTERN.len()]
+    s.burst += 1.0
+    s.bloom = std.f64.min(r.bloom_max, s.bloom + r.bloom_per_shot)
+}
+
+fn start_reload(mut s: State) {
+    let r = RifleTuning {}
+    if s.reload <= 0.0 && s.ammo < r.magazine {
+        s.reload = r.reload_time
+        s.click = 0.0
+    }
+}
+
+fn work_rifle(solids: [Solid], foes: [Foe], mut s: State, dt: f64, chance_a: f64, chance_b: f64) {
+    let r = RifleTuning {}
+    let wants = yes(s.want_fire) || s.click > 0.0
+    s.fired = 0.0
+    s.cooldown -= dt
+    s.since_shot += dt
+    s.click -= dt
+    if s.since_shot > r.bloom_delay { s.bloom = std.f64.max(0.0, s.bloom - r.bloom_recovery * dt) }
+    if s.since_shot > 0.25 { s.burst = 0.0 }
+    if s.reload > 0.0 {
+        s.reload -= dt
+        s.cooldown = std.f64.max(0.0, s.cooldown)
+        if s.reload <= 0.0 {
+            s.ammo = r.magazine
+            s.burst = 0.0
+        }
+        return
+    }
+    if s.ammo == 0.0 {
+        if wants || s.since_shot > 0.3 { start_reload(mut s) }
+        return
+    }
+    // leftover time carries into the next shot, so the fire rate is the same at every frame rate
+    if wants && s.cooldown <= 0.0 { shoot(solids, foes, mut s, chance_a, chance_b) }
+    else if !wants { s.cooldown = std.f64.max(0.0, s.cooldown) }
+}
+
+// ---- what the browser calls
+
+/// One frame of looking, moving and the camera.
+@export("core_move")
+@budget(max_heap_allocs: 0)
+pub fn core_move(solids: [Solid], foes: [Foe], mut s: State, dt: f64) {
+    turn_view(mut s, dt)
+    let n = std.f64.max(1.0, std.f64.ceil(dt * 120.0)) // small steps keep collisions solid at any frame rate
+    for _i in 0..n.to_u64() { move_player(solids, foes, mut s, dt / n) }
+    settle_recoil(mut s, dt)
+    move_camera(solids, mut s, dt)
+}
+
+/// One frame of the rifle. The two chances, from 0 to 1, scatter a shot.
+@export("core_rifle")
+@budget(max_heap_allocs: 0)
+pub fn core_rifle(solids: [Solid], foes: [Foe], mut s: State, dt: f64, chance_a: f64, chance_b: f64) {
+    work_rifle(solids, foes, mut s, dt, chance_a, chance_b)
+}
+
+@export("core_reload")
+pub fn core_reload(mut s: State) { start_reload(mut s) }
+
+/// Where a shot along this line would land.
+@export("core_trace")
+@budget(max_heap_allocs: 0)
+pub fn core_trace(solids: [Solid], foes: [Foe], mut s: State, x: f64, y: f64, z: f64) {
+    trace(solids, foes, mut s, Vec3 { x: x, y: y, z: z })
+}
+
+@export("core_spread")
+pub fn core_spread(s: State) -> f64 { spread(s) }
+
+@derive(std.Json)
+struct Facts { tuning: Tuning, targets: Vec<TargetSpot>, state: State }
+
+/// The numbers the browser also needs, as text, so they are written down in one place only.
+/// Called with every field of the state set to its own position, it also tells the browser which field is where.
+/// Returns the length, or 0 if it does not fit.
+@export("core_facts")
+pub fn core_facts(places: State, mut out: [u8]) -> u32 {
+    let text = std.json.encode(Facts { tuning: tuning(), targets: target_spots(), state: places })
+    if text.len() > out.len() { return 0 }
+    for i in 0..text.len() { out[i] = text.byte(i) }
+    text.len().to_u32()
+}

@@ -62,6 +62,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;margin:0}d
 #marker::after{rotate:90deg}
 #blocked{position:absolute;left:0;top:0;width:16px;height:16px;margin:-8px;transform:rotate(45deg);background:linear-gradient(#e2371c,#e2371c) center/100% 3px no-repeat,linear-gradient(#e2371c,#e2371c) center/3px 100% no-repeat}
 </style>
+<link rel="preload" href="core.wasm" as="fetch" crossorigin>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -124,8 +125,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;margin:0}d
 let gl=null;try{const c=document.createElement("canvas");gl=c.getContext("webgl2")||c.getContext("webgl")}catch{}
 b.textContent="Could not start";document.getElementById("note").textContent=!gl?"Graphics acceleration is off in this browser. Open the browser settings, choose System, turn on graphics acceleration, then restart the browser.":!window.THREE||e.target.tagName==="SCRIPT"?"A game file was blocked or did not arrive. Pause any ad blocker for this page, then reload.":"The game hit an error: "+(e.message||"unknown")},true)</script>
 <script src="js/three.min.js"></script>
-<script src="js/tuning.js"></script>
-<script src="js/map.js"></script>
+<script src="js/core.js"></script>
 <script src="js/world.js"></script>
 <script src="js/home.js"></script>
 <script src="js/config.js"></script>

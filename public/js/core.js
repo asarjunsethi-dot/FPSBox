@@ -1,0 +1,45 @@
+// The bridge to the rules, which are written in Blood (see core/) and arrive as core.wasm.
+let TUNING; // every number that decides how the game feels, filled in from core/tuning.blood
+const CORE = (() => {
+  let e, S, F, state, foes, solids, count, at; const FOES = 32, SOLID = 9, FOE = 5;
+  const views = () => { if (S?.buffer !== e.memory.buffer) { S = new Float64Array(e.memory.buffer, state, Object.keys(at ?? {}).length || 128); F = new Float64Array(e.memory.buffer, foes, FOES * FOE); } };
+  const room = n => { const p = e.blood_alloc(n, 16) >>> 0; if (!p) throw new Error("not enough memory"); return p; };
+  const camel = v => Array.isArray(v) ? v.map(camel) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(/_(.)/g, (_, c) => c.toUpperCase()), camel(x)])) : v;
+
+  // Makes plain looking properties that read and write the core's memory. Names in yes hold true or false.
+  function link(object, names, yes = []) {
+    for (const [name, field] of Object.entries(names)) {
+      const i = at[field], bool = yes.includes(name); if (i === undefined) throw new Error("no field " + field);
+      Object.defineProperty(object, name, { enumerable: true, get: bool ? () => S[i] !== 0 : () => S[i], set: v => { S[i] = v; } });
+    }
+    return object;
+  }
+  const bring = list => { let n = 0; for (const t of list.slice(0, FOES)) { F[n++] = t.x; F[n++] = t.y; F[n++] = t.z; F[n++] = t.dead ? 1 : 0; F[n++] = t.k; } return n / FOE; };
+
+  const core = {
+    link, get: name => S[at[name]], set: o => { for (const k in o) S[at[k]] = o[k]; },
+    async start() {
+      const file = await fetch("core.wasm"); if (!file.ok) throw new Error("core.wasm did not arrive");
+      e = (await WebAssembly.instantiate(await file.arrayBuffer())).instance.exports; e.__wasm_call_ctors?.();
+      state = room(1024); foes = room(FOES * FOE * 8); count = e.core_solid_count(); solids = room(count * SOLID * 8);
+      new Float64Array(e.memory.buffer, solids, count * SOLID).fill(0); e.core_build(solids, count);
+      // number every field, ask for the facts, and each name comes back with its place
+      new Float64Array(e.memory.buffer, state, 128).forEach((_, i, a) => a[i] = i);
+      const text = room(16384), n = e.core_facts(state, text, 16384); if (!n) throw new Error("the core gave no facts");
+      const facts = JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer, text, n))); e.blood_free(text, 16384);
+      at = facts.state; TUNING = camel(facts.tuning); core.targets = facts.targets; views(); S.fill(0);
+      core.player = link({}, { grounded: "grounded", height: "height", crouched: "crouched", coyote: "coyote", jumpWait: "jump_wait", sprinting: "sprinting", stepLag: "step_lag" }, ["grounded", "crouched", "sprinting"]);
+      core.look = link({}, { yaw: "yaw", pitch: "pitch", side: "side", aim: "aim", dist: "dist", shoulder: "shoulder", fov: "fov", pivotY: "pivot_y", settle: "settle", settleYaw: "settle_yaw", kick: "kick", kickYaw: "kick_yaw", smooth: "smooth", turn: "turn", tilt: "tilt", x: "follow_x", z: "follow_z", reach: "reach" });
+      core.rifle = link({}, { ammo: "ammo", cooldown: "cooldown", reload: "reload", bloom: "bloom", sinceShot: "since_shot", burst: "burst", click: "click" });
+    },
+    move(list, dt) { e.core_move(solids, count, foes, bring(list), state, dt); views(); },
+    fire(list, dt) { e.core_rifle(solids, count, foes, bring(list), state, dt, Math.random(), Math.random()); views(); },
+    trace(list, d) { e.core_trace(solids, count, foes, bring(list), state, d.x, d.y, d.z); views(); },
+    reload() { const before = core.rifle.reload; e.core_reload(state); return core.rifle.reload > before; },
+    spread: () => e.core_spread(state),
+    blocked: (x, y, z, r, height, step) => !!e.core_blocked(solids, count, x, y, z, r, height, step),
+    topAt: (i, x, z) => e.core_top(solids + i * SOLID * 8, x, z),
+    solids: () => Array.from({ length: count }, (_, i) => { const [x, z, climbs, bottom, top, x0, x1, z0, z1] = new Float64Array(e.memory.buffer, solids + i * SOLID * 8, SOLID); return { x, z, climbs, bottom, top, x0, x1, z0, z1 }; }),
+  };
+  return core;
+})();
