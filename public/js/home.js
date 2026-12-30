@@ -1,0 +1,107 @@
+// The home screen: your character on a round stand in the arena. Drag to spin it, or pick the weapon to look at it.
+// It borrows the real player model, and the game puts the model back by itself on the first frame of play.
+const HOME = ({ scene, camera, renderer, boxes, paint, body, legs, torso, arms, gun, head, flash, items }) => {
+  const $ = id => document.getElementById(id), ease = (rate, dt) => 1 - Math.exp(-rate * dt), FULL = Math.PI * 2;
+  const SPOT = { x: 0, y: 0.14, z: 23.5 }, EYE = { y: 1.45, z: 29.4 }; // where the character stands, and where it is seen from
+  const FRONT = -2.75, WHOLE = { turn: null, height: 0.98, zoom: 1 };
+  const HAZE = [7, 36], CLEAR = [scene.fog.near, scene.fog.far]; // pale haze behind the character, so it stands out
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const stand = new THREE.Group(); stand.position.set(SPOT.x, 0, SPOT.z); scene.add(stand);
+  const disc = (r, h, y, color) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 64), new THREE.MeshLambertMaterial({ color })); m.position.y = y; m.castShadow = m.receiveShadow = true; stand.add(m); };
+  disc(0.92, 0.08, 0.04, 0xd9622b); disc(0.86, 0.14, 0.07, 0xeceded);
+
+  let angle = FRONT, speed = 0, goal = null, held = null, view = WHOLE, height = WHOLE.height, zoom = 1, time = 0, lift = null, odd = false, turned = false;
+
+  // ---- weapon rows, each with a picture taken from the real model
+  const picture = parts => {
+    const w = 276, h = 168, set = new THREE.Scene(), mesh = new THREE.Mesh(boxes(parts), paint); set.add(mesh);
+    const box = new THREE.Box3().setFromObject(mesh), mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.set(3, 5, 1); set.add(sun, new THREE.HemisphereLight(0xffffff, 0x9a9c9f, 2.6));
+    const half = Math.max(size.z / 2 * 1.12, size.y / 2 * 1.25 * w / h), cam = new THREE.OrthographicCamera(-half, half, half * h / w, -half * h / w, 0.1, 10);
+    cam.position.copy(mid).add(new THREE.Vector3(3, 1.1, 1)); cam.lookAt(mid);
+    const target = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), data = new Uint8Array(w * h * 4);
+    const alpha = renderer.getClearAlpha(); renderer.setClearAlpha(0); renderer.setRenderTarget(target); renderer.clear(); renderer.render(set, cam);
+    renderer.readRenderTargetPixels(target, 0, 0, w, h, data); renderer.setRenderTarget(null); renderer.setClearAlpha(alpha); target.dispose(); mesh.geometry.dispose();
+    const c = document.createElement("canvas"); c.width = w; c.height = h; c.setAttribute("aria-hidden", "true");
+    const g = c.getContext("2d"), img = g.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // rows arrive bottom first, in linear light with alpha already multiplied in
+      const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4, a = data[i + 3];
+      for (let k = 0; k < 3; k++) img.data[o + k] = a ? 255 * Math.pow(Math.min(1, data[i + k] / a), 1 / 2.2) : 0;
+      img.data[o + 3] = a;
+    }
+    g.putImageData(img, 0, 0); return c;
+  };
+  const cards = items.map(item => {
+    const b = document.createElement("button"), name = document.createElement("b"), state = document.createElement("span"), about = document.createElement("em");
+    b.className = "item"; b.type = "button"; name.textContent = item.name; about.textContent = item.about;
+    b.append(picture(item.parts), name, state, about); $("kit").append(b);
+    b.addEventListener("click", () => show(view === item ? WHOLE : item, true));
+    return { b, item, state };
+  });
+  function show(next, move) {
+    view = next; cards.forEach(c => c.b.setAttribute("aria-pressed", c.item === view));
+    if (move) turnTo(view.turn ?? FRONT);
+  }
+  const turnTo = to => { speed = 0; goal = angle + Math.atan2(Math.sin(to - angle), Math.cos(to - angle)); }; // the short way round
+
+  // ---- spinning
+  const spin = $("spin");
+  const touched = () => { goal = null; if (!turned) { turned = true; $("hint").hidden = true; } };
+  spin.addEventListener("pointerdown", e => { if (e.button) return; held = { id: e.pointerId, x: e.clientX, at: e.timeStamp }; speed = 0; goal = null; spin.setPointerCapture(e.pointerId); });
+  spin.addEventListener("pointermove", e => {
+    if (held?.id !== e.pointerId) return;
+    const d = (e.clientX - held.x) * 0.011, t = Math.max(0.004, (e.timeStamp - held.at) / 1000); if (!d) return;
+    touched(); angle += d; speed += (d / t - speed) * 0.5; held.x = e.clientX; held.at = e.timeStamp;
+  });
+  const drop = e => { if (held?.id !== e.pointerId) return; if (e.timeStamp - held.at > 80 || still.matches) speed = 0; speed = Math.max(-14, Math.min(14, speed)); held = null; };
+  for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) spin.addEventListener(n, drop);
+  spin.addEventListener("dblclick", () => show(WHOLE, true));
+  spin.addEventListener("keydown", e => {
+    const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.code]; if (!way && e.code !== "Home") return;
+    e.preventDefault(); const from = goal ?? angle; touched(); speed = 0; goal = way ? from + way * Math.PI / 8 : from + Math.atan2(Math.sin(FRONT - from), Math.cos(FRONT - from));
+  });
+
+  // ---- settings
+  const box = $("settings");
+  $("gear").addEventListener("click", () => box.showModal()); $("shut").addEventListener("click", () => box.close());
+
+  // ---- drawing
+  const pane = $("pane"), narrow = () => pane.offsetWidth > innerWidth * 0.9; // on narrow screens the pane lies along the bottom
+  const footSize = () => Math.min(pane.offsetHeight, innerHeight * 0.62);
+  function frame(dt) { // keep the character in the middle of the space the pane leaves free
+    const w = innerWidth, h = innerHeight, tall = narrow(), top = tall ? 60 : 0, side = tall ? 0 : pane.offsetWidth, foot = tall ? footSize() : 0;
+    lift = lift === null || still.matches ? foot : lift + (foot - lift) * ease(9, dt); if (Math.abs(foot - lift) < 0.5) lift = foot;
+    const room = Math.max(h * 0.3, h - lift - top), half = Math.max(1.18 * zoom * h / room, 1.12 * h / (w - side)); // half the height in view, wide enough for the rifle
+    camera.position.set(SPOT.x, EYE.y, EYE.z); camera.rotation.set(Math.atan2(height + SPOT.y - EYE.y, EYE.z - SPOT.z), 0, 0);
+    camera.fov = 2 * Math.atan(half / (EYE.z - SPOT.z)) * 180 / Math.PI; camera.aspect = w / Math.max(1, h);
+    camera.setViewOffset(w, h, side / 2, h / 2 - top - room / 2, w, h); // also updates the lens
+  }
+  function pose() {
+    const breath = still.matches ? 0 : Math.sin(time * 1.9);
+    body.visible = true; body.position.set(SPOT.x, SPOT.y, SPOT.z); body.rotation.y = stand.rotation.y = angle;
+    legs.forEach(l => { l.position.y = 0.85; l.scale.y = 1; l.rotation.x = 0; });
+    torso.position.y = 0.85 + breath * 0.006; torso.rotation.x = 0; arms.rotation.x = -0.3 + breath * 0.018; head.rotation.x = breath * 0.012;
+    gun.rotation.z = 0; gun.position.z = -0.4; flash.visible = false;
+  }
+  return {
+    enter() {
+      stand.visible = true; [scene.fog.near, scene.fog.far] = HAZE; lift = null; angle = FRONT; speed = 0; goal = held = null; show(WHOLE); height = view.height; zoom = 1;
+      cards.forEach(c => c.state.textContent = c.item.state());
+    },
+    leave() { stand.visible = false; [scene.fog.near, scene.fog.far] = CLEAR; held = null; box.close(); camera.clearViewOffset(); },
+    // Returns true when the picture has changed.
+    update(dt, forced) {
+      if (box.open && !forced) return false; // rest behind the frosted settings
+      const before = angle, q = still.matches ? 1 : ease(9, dt);
+      if (goal !== null) { angle += (goal - angle) * q; if (Math.abs(goal - angle) < 0.002) { angle = goal; goal = null; } }
+      else if (!held) { angle += speed * dt; speed *= 1 - ease(2.6, dt); if (Math.abs(speed) < 0.02) speed = 0; }
+      const dh = view.height - height, dz = view.zoom - zoom; height += dh * q; zoom += dz * q; time += dt;
+      const busy = angle !== before || Math.abs(dh) + Math.abs(dz) > 0.001 || (lift !== null && narrow() && Math.abs(lift - footSize()) > 0.5);
+      odd = !odd; if (!busy && !forced && (still.matches || odd)) return false; // breathing needs only half the frames
+      const shown = Math.round((((angle - FRONT) % FULL + FULL) % FULL) * 180 / Math.PI) % 360;
+      if (spin.ariaValueNow !== String(shown)) spin.setAttribute("aria-valuenow", shown);
+      pose(); frame(dt); return true;
+    },
+  };
+};
