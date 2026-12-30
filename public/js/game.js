@@ -561,4 +561,9 @@ respawn(); resize(); updateTargets(0); warmUp(); home.enter();
 $("play").disabled = $("match").disabled = false; $("play").textContent = "Play"; showOnline();
 requestAnimationFrame(frame);
 window.game = { player, look, rifle, score, targets, input, update, respawn, renderer, setPlaying, quality, trace, lookBy, camera, home, body, online, others, SPAWNS, goOnline, versus, foes }; // handle for testing in the console
-}).catch(e => setTimeout(() => { throw e; }));
+try { sessionStorage.removeItem("shooter-again"); } catch {}
+}).catch(e => {
+  // Opened in the seconds while an update goes live, old and new files can mix. One reload cures that.
+  let again = false; try { again = !sessionStorage.getItem("shooter-again"); sessionStorage.setItem("shooter-again", "1"); } catch {}
+  setTimeout(() => { if (again) location.reload(); else throw e; }, again ? 1500 : 0);
+});
