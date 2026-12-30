@@ -1,6 +1,6 @@
 # Greybox shooter
 
-A third person shooter that runs in the browser. Press Play and you join whoever is online: up to six in an arena, first to 15. Alone, you practise on targets until someone comes.
+A third person shooter drawn entirely in pencil, played in the browser. Press Play and you join whoever is online: up to six in an arena, first to 15. Alone, you practise on targets until someone comes.
 
 **Play:** https://fpsbox.vercel.app
 
@@ -9,7 +9,7 @@ A third person shooter that runs in the browser. Press Play and you join whoever
 
 ## Built in Blood
 
-The rules of the game are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly: the arena, collisions, movement, camera, aiming, recoil, health, scoring, rounds and every feel number. They live in `core/`.
+The rules of the game are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly: the arena, collisions, movement, camera, aiming, recoil, health, scoring, rounds and every feel number. So is the look: body shapes, the rifle, the targets, the colours and what each piece of the arena is made of. They live in `core/`.
 
 JavaScript does what only the browser can: drawing with three.js, sound, keys and mouse, the page, and the online connection.
 
@@ -64,12 +64,15 @@ Real browsers play each other, once directly and once relayed. `node tests/relay
 | `core/world.blood` | Collisions and rays |
 | `core/game.blood` | Looking, moving, the camera, the rifle |
 | `core/match.blood` | Health, scoring, rounds |
+| `core/look.blood` | Shapes, colours and materials: change a character here |
 | `core/tests.blood` | Checks on the rules |
 | `public/js/core.js` | The bridge between Blood and the browser |
+| `public/js/ink.js` | The pencil: paper, hatching, outlines, doodled horizon |
 | `public/js/world.js` | Drawing the arena |
 | `public/js/game.js` | Drawing players and effects, sound, input, joining arenas |
 | `public/js/net.js` | Rooms and messages |
 | `public/js/others.js` | Drawing the other players smoothly |
 | `public/js/home.js` | Home screen |
+| `public/fonts/` | Cabin Sketch and Patrick Hand, with their open licences |
 | `relay/worker.js` | Runs on Cloudflare and hands out short passes for the relay |
 | `DEVLOG.md` | What changed, with pictures |

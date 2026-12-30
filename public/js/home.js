@@ -1,15 +1,19 @@
 // The home screen: your character on a round stand in the arena. Drag to spin it, or pick the weapon to look at it.
 // It borrows the real player model, and the game puts the model back by itself on the first frame of play.
-const HOME = ({ sun, scene, camera, renderer, boxes, paint, body, legs, torso, arms, gun, head, flash, items }) => {
+const HOME = ({ sun, scene, camera, renderer, ink, paint, body, legs, torso, arms, gun, head, flash, items }) => {
   const $ = id => document.getElementById(id), ease = (rate, dt) => 1 - Math.exp(-rate * dt), FULL = Math.PI * 2;
   const SPOT = { x: 0, y: 0.14, z: 23.5 }, EYE = { y: 1.45, z: 29.4 }; // where the character stands, and where it is seen from
-  const FRONT = -2.75, WHOLE = { turn: null, height: 0.98, zoom: 1 };
-  const HAZE = [7, 36], CLEAR = [scene.fog.near, scene.fog.far]; // pale haze behind the character, so it stands out
+  const FRONT = -2.75, WHOLE = { turn: null, height: 0.92, zoom: 1 };
+  const HAZE = [7, 36], haze = ink.shared.haze.value, CLEAR = haze.toArray(); // pale haze behind the character, so it stands out
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   const stand = new THREE.Group(); stand.position.set(SPOT.x, 0, SPOT.z); scene.add(stand);
-  const disc = (r, h, y, color) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 64), new THREE.MeshLambertMaterial({ color })); m.position.y = y; m.castShadow = m.receiveShadow = true; stand.add(m); };
-  disc(0.92, 0.08, 0.04, 0xd9622b); disc(0.86, 0.14, 0.07, 0xeceded);
+  const disc = (r, h, y, color) => { // a soft edged disc, with its pencil line
+    const m = new THREE.Mesh(WORLD.merge([{ geo: new THREE.CylinderGeometry(r, r, h, 48).toNonIndexed(), color }]), paint), uv = m.geometry.attributes.uv, p = m.geometry.attributes.position, n = m.geometry.attributes.normal;
+    for (let i = 0; i < p.count; i++) if (n.getY(i) > 0.5) uv.setXY(i, p.getX(i), p.getZ(i)); else uv.setXY(i, uv.getX(i) * 6 * r, p.getY(i));
+    m.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 48), ink.outline)); m.position.y = y; m.castShadow = m.receiveShadow = true; stand.add(m);
+  };
+  disc(0.92, 0.08, 0.04, LOOK.accent); disc(0.84, 0.14, 0.07, 0xffffff);
 
   // On this screen the whole shadow picture is spent on the character, which is seen up close.
   const WIDE = { at: sun.position.clone(), size: sun.shadow.camera.right };
@@ -23,19 +27,19 @@ const HOME = ({ sun, scene, camera, renderer, boxes, paint, body, legs, torso, a
 
   // ---- weapon rows, each with a picture taken from the real model
   const picture = parts => {
-    const w = 276, h = 168, set = new THREE.Scene(), mesh = new THREE.Mesh(boxes(parts), paint); set.add(mesh);
+    const w = 276, h = 168, set = new THREE.Scene(), mesh = new THREE.Mesh(ink.blocks(parts), paint); mesh.add(new THREE.Mesh(mesh.geometry, ink.outline)); set.add(mesh);
     const box = new THREE.Box3().setFromObject(mesh), mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-    const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.set(3, 5, 1); set.add(sun, new THREE.HemisphereLight(0xffffff, 0x9a9c9f, 2.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 5, 1); set.add(sun, new THREE.HemisphereLight(0xffffff, 0x85878a, 1.7));
     const half = Math.max(size.z / 2 * 1.12, size.y / 2 * 1.25 * w / h), cam = new THREE.OrthographicCamera(-half, half, half * h / w, -half * h / w, 0.1, 10);
     cam.position.copy(mid).add(new THREE.Vector3(3, 1.1, 1)); cam.lookAt(mid);
-    const target = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), data = new Uint8Array(w * h * 4);
-    const alpha = renderer.getClearAlpha(); renderer.setClearAlpha(0); renderer.setRenderTarget(target); renderer.clear(); renderer.render(set, cam);
-    renderer.readRenderTargetPixels(target, 0, 0, w, h, data); renderer.setRenderTarget(null); renderer.setClearAlpha(alpha); target.dispose(); mesh.geometry.dispose();
+    const target = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), data = new Uint8Array(w * h * 4), { res, thick } = ink.shared, was = [res.value.x, res.value.y, thick.value];
+    const alpha = renderer.getClearAlpha(); ink.resize(w, h, 1); renderer.setClearAlpha(0); renderer.setRenderTarget(target); renderer.clear(); renderer.render(set, cam);
+    renderer.readRenderTargetPixels(target, 0, 0, w, h, data); renderer.setRenderTarget(null); renderer.setClearAlpha(alpha); ink.resize(...was); target.dispose(); mesh.geometry.dispose();
     const c = document.createElement("canvas"); c.width = w; c.height = h; c.setAttribute("aria-hidden", "true");
     const g = c.getContext("2d"), img = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // rows arrive bottom first, in linear light with alpha already multiplied in
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // rows arrive bottom first, with alpha already multiplied in
       const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4, a = data[i + 3];
-      for (let k = 0; k < 3; k++) img.data[o + k] = a ? 255 * Math.pow(Math.min(1, data[i + k] / a), 1 / 2.2) : 0;
+      for (let k = 0; k < 3; k++) img.data[o + k] = a ? Math.min(255, 255 * data[i + k] / a) : 0;
       img.data[o + 3] = a;
     }
     g.putImageData(img, 0, 0); return c;
@@ -80,7 +84,7 @@ const HOME = ({ sun, scene, camera, renderer, boxes, paint, body, legs, torso, a
   function frame(dt) { // keep the character in the middle of the space the pane leaves free
     const w = innerWidth, h = innerHeight, tall = narrow(), top = tall ? 60 : 0, side = tall ? 0 : pane.offsetWidth, foot = tall ? footSize() : 0;
     lift = lift === null || still.matches ? foot : lift + (foot - lift) * ease(9, dt); if (Math.abs(foot - lift) < 0.5) lift = foot;
-    const room = Math.max(h * 0.3, h - lift - top), half = Math.max(1.18 * zoom * h / room, 1.12 * h / (w - side)); // half the height in view, wide enough for the rifle
+    const room = Math.max(h * 0.3, h - lift - top), half = Math.max(1.27 * zoom * h / room, 1.12 * h / (w - side)); // half the height in view, wide enough for the rifle
     camera.position.set(SPOT.x, EYE.y, EYE.z); camera.rotation.set(Math.atan2(height + SPOT.y - EYE.y, EYE.z - SPOT.z), 0, 0);
     camera.fov = 2 * Math.atan(half / (EYE.z - SPOT.z)) * 180 / Math.PI; camera.aspect = w / Math.max(1, h);
     camera.setViewOffset(w, h, side / 2, h / 2 - top - room / 2, w, h); // also updates the lens
@@ -94,10 +98,10 @@ const HOME = ({ sun, scene, camera, renderer, boxes, paint, body, legs, torso, a
   }
   return {
     enter() {
-      stand.visible = true; light(true); [scene.fog.near, scene.fog.far] = HAZE; lift = null; angle = FRONT; speed = 0; goal = held = null; show(WHOLE); height = view.height; zoom = 1;
+      stand.visible = true; light(true); haze.set(...HAZE); lift = null; angle = FRONT; speed = 0; goal = held = null; show(WHOLE); height = view.height; zoom = 1;
       cards.forEach(c => c.state.textContent = c.item.state());
     },
-    leave() { stand.visible = false; light(false); [scene.fog.near, scene.fog.far] = CLEAR; held = null; box.close(); camera.clearViewOffset(); },
+    leave() { stand.visible = false; light(false); haze.set(...CLEAR); held = null; box.close(); camera.clearViewOffset(); },
     // Returns true when the picture has changed.
     update(dt, forced) {
       if (box.open && !forced) return false; // rest behind the frosted settings

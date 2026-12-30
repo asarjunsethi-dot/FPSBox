@@ -1,7 +1,7 @@
 // Serves the game, and stands in for Supabase: the same live message protocol and the log_round call, all in memory.
 // Run it by itself to try online play on one computer: node tests/server.js
 const http = require("http"), fs = require("fs"), path = require("path"), { WebSocketServer } = require("ws");
-const root = path.join(__dirname, "..", "public"), TYPES = { ".js": "text/javascript", ".html": "text/html", ".wasm": "application/wasm" };
+const root = path.join(__dirname, "..", "public"), TYPES = { ".js": "text/javascript", ".html": "text/html", ".wasm": "application/wasm", ".woff2": "font/woff2" };
 module.exports = (port = 0, { delay = 0, online = true, relay = null } = {}) => new Promise(done => {
   const stats = { messages: 0, logs: [] };
   const server = http.createServer((q, r) => {

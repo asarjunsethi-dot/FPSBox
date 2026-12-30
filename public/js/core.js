@@ -1,5 +1,5 @@
 // The bridge to the rules, which are written in Blood (see core/) and arrive as core.wasm.
-let TUNING; // every number that decides how the game feels, filled in from core/tuning.blood
+let TUNING, LOOK; // how the game feels and how it looks, filled in from core/tuning.blood and core/look.blood
 const CORE = (() => {
   let e, S, M, F, state, score, trust, foes, solids, count, at, marks; const FOES = 32, SOLID = 9, FOE = 5;
   const views = () => { if (S?.buffer !== e.memory.buffer) { S = new Float64Array(e.memory.buffer, state, 128); M = new Float64Array(e.memory.buffer, score, 64); F = new Float64Array(e.memory.buffer, foes, FOES * FOE); } };
@@ -25,9 +25,9 @@ const CORE = (() => {
       new Float64Array(e.memory.buffer, solids, count * SOLID).fill(0); e.core_build(solids, count);
       // number every field, ask for the facts, and each name comes back with its place
       new Float64Array(e.memory.buffer, state, 128).forEach((_, i, a) => a[i] = i); new Float64Array(e.memory.buffer, score, 64).forEach((_, i, a) => a[i] = i);
-      const text = room(16384), n = e.core_facts(state, score, text, 16384); if (!n) throw new Error("the core gave no facts");
-      const facts = JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer, text, n))); e.blood_free(text, 16384);
-      at = facts.state; marks = facts.score; TUNING = camel(facts.tuning); core.targets = facts.targets; views(); S.fill(0); M.fill(0); new Float64Array(e.memory.buffer, trust, 5).fill(0);
+      const text = room(32768), n = e.core_facts(state, score, text, 32768); if (!n) throw new Error("the core gave no facts");
+      const facts = JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer, text, n))); e.blood_free(text, 32768);
+      at = facts.state; marks = facts.score; TUNING = camel(facts.tuning); core.targets = facts.targets; LOOK = facts.look; views(); S.fill(0); M.fill(0); new Float64Array(e.memory.buffer, trust, 5).fill(0);
       core.player = link({}, { grounded: "grounded", height: "height", crouched: "crouched", coyote: "coyote", jumpWait: "jump_wait", sprinting: "sprinting", stepLag: "step_lag" }, ["grounded", "crouched", "sprinting"]);
       core.look = link({}, { yaw: "yaw", pitch: "pitch", side: "side", aim: "aim", dist: "dist", shoulder: "shoulder", fov: "fov", pivotY: "pivot_y", settle: "settle", settleYaw: "settle_yaw", kick: "kick", kickYaw: "kick_yaw", smooth: "smooth", turn: "turn", tilt: "tilt", x: "follow_x", z: "follow_z", reach: "reach" });
       core.rifle = link({}, { ammo: "ammo", cooldown: "cooldown", reload: "reload", bloom: "bloom", sinceShot: "since_shot", burst: "burst", click: "click" });

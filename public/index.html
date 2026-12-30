@@ -4,79 +4,90 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Greybox shooter</title>
-<meta name="claude:search" content="A third person shooter prototype played in the browser with keyboard and mouse. The player runs, jumps, crouches and fires a rifle at orange practice targets around a grey box arena with a two level building, a tower, ramps, stairs, containers and cover. The home screen shows the character on a round stand, which can be dragged to spin, beside a glass pane with its weapon and the Play button. Where online play is set up, Play joins an arena with whoever is online. Settings are behind an icon. Also called a greybox, blockout or TPS test level.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Saira:wght@400;500;600&display=swap">
+<meta name="claude:search" content="A third person shooter drawn entirely in pencil, played in the browser with keyboard and mouse. The player runs, jumps, crouches and fires a rifle at orange practice dummies around a hand sketched paper arena with a two level building, a tower, ramps, stairs, containers and cover. The home screen shows the character on a round stand, which can be dragged to spin, beside a sheet of paper with its weapon and the Play button. Where online play is set up, Play joins an arena with whoever is online. Settings are behind an icon. Also called a greybox, blockout or TPS test level.">
+<meta name="theme-color" content="#f8f6f0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cpath%20d%3D%27M6%2026l3-9L22%204l6%206-13%2013z%27%20fill%3D%27%23f0793a%27%20stroke%3D%27%2335353a%27%20stroke-width%3D%272.4%27%20stroke-linejoin%3D%27round%27/%3E%3Cpath%20d%3D%27M6%2026l3-9%206%206z%27%20fill%3D%27%23f8f6f0%27%20stroke%3D%27%2335353a%27%20stroke-width%3D%272.4%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:light;--ink:#1b1c1e;--paper:#eceded;--hit:#d9622b}
+@font-face{font-family:Sketch;src:url(fonts/cabin-sketch-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:Hand;src:url(fonts/patrick-hand-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Hand;src:url(fonts/patrick-hand-latin-ext-400-normal.woff2) format("woff2");font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB}
+/* paper, pencil and one orange crayon. --crayon, --red and --shade are real strokes, made by js/ink.js */
+:root{color-scheme:light;--ink:#35353a;--paper:#f8f6f0;--hot:#b03c08;--crayon:linear-gradient(#f6b48e,#f6b48e);--red:none;--shade:none;
+--frame:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.6' d='M5 8C35 5 80 7 115 5C113 40 116 80 114 114C80 116 40 113 7 115C5 80 8 40 6 3'/%3E%3Cpath stroke-width='1.5' opacity='.65' d='M3 6C40 9 85 4 117 8M116 4C118 45 113 85 116 117M118 113C80 112 45 117 4 113M8 117C4 85 7 45 4 6'/%3E%3C/g%3E%3C/svg%3E");--rule:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 300 10'%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5C60 2 110 7 170 4S270 3 298 6'/%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.1' opacity='.6' d='M6 7C90 4 200 8 294 4'/%3E%3C/svg%3E");--side:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 12 600'%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.4' d='M5 0C3 90 8 200 5 300S4 520 6 600'/%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.2' opacity='.6' d='M8 0C6 150 3 260 8 400S5 540 4 600'/%3E%3C/svg%3E");--knob:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%23f0793a'/%3E%3Cpath fill='none' stroke='%2335353a' stroke-width='2.6' stroke-linecap='round' d='M8 7C16 1 28 6 28 16S18 30 10 27S2 12 11 5'/%3E%3C/svg%3E")}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden}
-body{background:#d3d6d9;color:var(--ink);font:500 16px/1.45 Saira,"Segoe UI",sans-serif;user-select:none}
+body{background:var(--paper);color:var(--ink);font:19px/1.35 Hand,"Segoe Print","Comic Sans MS",sans-serif;user-select:none}
 [hidden]{display:none!important}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block}
-p,h1,h2,h3{margin:0}
-button{font:700 16px/1.3 Manrope,"Segoe UI",sans-serif;color:var(--ink);border:0;cursor:pointer}button:disabled{opacity:.6;cursor:default}
-/* home: the character stands in the arena, clear glass panels sit over it */
-#menu{position:fixed;inset:0;font:500 16px/1.4 Manrope,"Segoe UI",sans-serif}
-.glass{background:rgb(246 247 248/.62);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgb(255 255 255/.65)}
-#spin{position:absolute;inset:0;cursor:grab;touch-action:none}#spin:active{cursor:grabbing}#spin:focus-visible{outline-offset:-6px}
-#gear{position:absolute;left:28px;top:28px;width:52px;height:52px;padding:14px;border-radius:18px}#gear:hover{background:rgb(255 255 255/.8)}
+p,h1,h2,h3{margin:0;font-weight:400}
+button,input{font:inherit;color:var(--ink)}button{border:0;background:none;cursor:pointer}button:disabled{opacity:.6;cursor:default}
+.card{border:9px solid transparent;border-image:var(--frame) 14 stretch;background:var(--paper) border-box}
 svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#pane{--w:clamp(320px,33vw,440px);position:absolute;inset:0 0 0 auto;width:var(--w);padding:clamp(20px,6vh,56px) clamp(24px,3vw,44px) clamp(20px,5.5vh,48px);display:flex;flex-direction:column;gap:14px;overflow:auto}
-h1{font-size:clamp(34px,3.7vw,52px);line-height:1;font-weight:700;letter-spacing:-.03em;margin-bottom:auto}#pane h2{font-size:18px;line-height:1.3;letter-spacing:0}
-.item{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;gap:2px 16px;width:100%;padding:14px 0;border-block:1px solid rgb(27 28 30/.2);background:none;text-align:left;font-weight:500}.item:hover b{color:#a83f10}
-.item canvas{display:block;width:104px;height:63px;grid-row:span 2}.item b{align-self:end;font-size:21px;font-weight:700}.item span{align-self:start;font-size:15px}
-.item em{grid-column:1/-1;display:none;padding-top:8px;font-style:normal;font-size:15px;line-height:1.5}.item[aria-pressed=true] b{color:#a83f10}.item[aria-pressed=true] em{display:block}
-#play{flex:none;min-height:72px;margin-top:6px;border-radius:18px;font-size:26px;letter-spacing:-.02em;color:#fff;background:#c9531e}#play:hover{background:#b54817}
-#note,#touch,#room{font-size:14px}#room:empty{display:none}
-#friends{display:grid;gap:10px}#name{height:44px;padding:0 14px;border:0;border-radius:22px;background:rgb(255 255 255/.6);color:var(--ink);font:500 16px/1 Manrope,"Segoe UI",sans-serif}#name::placeholder{color:#55585c}
-@media(max-width:760px),(max-aspect-ratio:1.15){#pane{inset:auto 0 0;width:auto;padding:18px 20px 20px;gap:10px}h1{font-size:26px;margin:0}h1 br{display:none}.item{padding:8px 0}#play{min-height:62px}#gear{left:16px;top:16px}}
-@media(max-height:480px){.item{padding-block:6px}.item canvas{height:40px}#play{min-height:54px}#pane{gap:8px}}
-/* settings: frosts the whole screen */
-#settings{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:clamp(20px,9vh,84px) max(20px,calc(50% - 450px));overflow:auto;color:var(--ink);background:rgb(236 237 238/.72);-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px);font:500 16px/1.4 Manrope,"Segoe UI",sans-serif}
+/* home: the character stands on the page, a sheet of paper lies beside it */
+#menu{position:fixed;inset:0}
+#spin{position:absolute;inset:0;cursor:grab;touch-action:none}#spin:active{cursor:grabbing}#spin:focus-visible{outline-offset:-6px}
+#gear{position:absolute;left:26px;top:26px;width:58px;height:58px;padding:1px}#gear:hover{color:var(--hot);transform:rotate(-6deg)}
+#pane{--w:clamp(330px,33vw,450px);position:absolute;inset:0 0 0 auto;width:var(--w);padding:clamp(20px,6vh,56px) clamp(26px,3vw,46px) clamp(20px,5.5vh,48px);display:flex;flex-direction:column;gap:14px;overflow:auto;background:var(--side) left/12px 100% no-repeat,var(--paper)}
+h1{font:700 clamp(42px,4.9vw,70px)/.9 Sketch,Hand,sans-serif;margin-bottom:auto}#pane h2{font-size:23px;line-height:1.2}
+.item{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:0 16px;width:100%;padding:16px 0;background:var(--rule) top/100% 9px no-repeat,var(--rule) bottom/100% 9px no-repeat;text-align:left}.item:hover b,.item[aria-pressed=true] b{color:var(--hot)}
+.item canvas{display:block;width:112px;height:68px;grid-row:span 2}.item b{align-self:end;font-size:28px;line-height:1.1;font-weight:400}.item span{align-self:start}
+.item em{grid-column:1/-1;display:none;padding-top:8px;font-style:normal}.item[aria-pressed=true] em{display:block}
+#play{flex:none;min-height:80px;margin-top:6px;font-size:44px;line-height:1;text-shadow:0 0 5px #fbd9c4,0 0 5px #fbd9c4;border:10px solid transparent;border-image:var(--frame) 14 stretch;background:var(--crayon) center/256px padding-box}#play:hover:enabled{transform:rotate(-.8deg) scale(1.015)}#play:active:enabled{transform:scale(.985)}
+#note,#touch,#room{font-size:18px}#room:empty{display:none}
+#friends{display:grid;gap:8px}#name{height:50px;padding:0 10px;border:8px solid transparent;border-image:var(--frame) 14 stretch;background:none;border-radius:0}#name::placeholder{color:#66666c;opacity:1}
+@media(max-width:760px),(max-aspect-ratio:1.15){#pane{inset:auto 0 0;width:auto;padding:22px 20px 20px;gap:10px;background:var(--rule) top/100% 12px no-repeat,var(--paper)}h1{font-size:36px;margin:0}h1 br{display:none}.item{padding:12px 0}#play{min-height:68px}#gear{left:14px;top:14px}}
+@media(max-height:480px){.item{padding-block:9px}.item canvas{height:40px}#play{min-height:58px;font-size:30px}#pane{gap:6px}}
+/* settings: a fresh page */
+#settings{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:clamp(20px,9vh,84px) max(20px,calc(50% - 450px));overflow:auto;color:var(--ink);background:var(--paper)}
 #settings::backdrop{background:none}
-#settings header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}#settings h2{font-size:34px;line-height:1.1;letter-spacing:-.03em}h3{font-size:16px;margin-bottom:6px}
-#shut{width:44px;height:44px;padding:12px;margin-right:-12px;background:none}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 48px}@media(max-width:640px){.two{grid-template-columns:minmax(0,1fr)}}
+#settings header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding-bottom:14px;background:var(--rule) bottom/100% 10px no-repeat}#settings h2{font:700 48px/1 Sketch,Hand,sans-serif}h3{font-size:24px;margin-bottom:6px}
+#shut{width:48px;height:48px;padding:11px;margin-right:-10px}#shut:hover{color:var(--hot)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 56px}@media(max-width:640px){.two{grid-template-columns:minmax(0,1fr)}}
 .set{display:grid;gap:10px;align-content:start}.set label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;min-height:36px}
-input{accent-color:var(--hit);margin:0}[type=range]{width:100%;height:28px}[type=checkbox]{width:20px;height:20px}output{font-variant-numeric:tabular-nums}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.line{min-height:44px;padding:0 12px;border-radius:22px;background:rgb(27 28 30/.09)}.line:hover{background:rgb(27 28 30/.16)}
-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;margin:0}dt{font-weight:700}dd{margin:0;text-align:right}
-#tip{position:absolute;left:50%;top:18%;transform:translateX(-50%);width:max-content;max-width:min(560px,90%);padding:12px 20px;background:rgb(27 28 30/.88);color:#fff;font-size:20px;text-align:center}
-:focus-visible{outline:3px solid var(--hit);outline-offset:3px}
+input{margin:0}[type=range],[type=checkbox]{appearance:none;-webkit-appearance:none;background:none;cursor:pointer}
+[type=range]{width:100%;height:34px;background:var(--rule) center/100% 9px no-repeat}[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;background:var(--knob) center/contain no-repeat}[type=range]::-moz-range-thumb{width:32px;height:32px;border:0;border-radius:0;background:var(--knob) center/contain no-repeat}
+[type=checkbox]{width:30px;height:30px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.2' d='M4 5C10 3 18 5 25 4C24 11 26 18 24 25C17 24 10 26 4 24C5 18 3 11 5 3'/%3E%3C/svg%3E") center/contain no-repeat}[type=checkbox]:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.2' d='M4 5C10 3 18 5 25 4C24 11 26 18 24 25C17 24 10 26 4 24C5 18 3 11 5 3'/%3E%3Cpath fill='none' stroke='%23c2430c' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' d='M7 14C10 16 11 19 13 21C15 14 19 8 26 2'/%3E%3C/svg%3E")}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.line{min-height:52px;padding:0 6px;border:8px solid transparent;border-image:var(--frame) 14 stretch}.line:hover:enabled{background:var(--shade) center/256px padding-box}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0}dt{color:var(--hot)}dd{margin:0;text-align:right}
+#tip{position:absolute;left:50%;top:16%;transform:translateX(-50%) rotate(-.6deg);width:max-content;max-width:min(580px,90%);padding:6px 18px;font-size:25px;text-align:center}
+:focus-visible{outline:3px dashed var(--hot);outline-offset:4px}
 #note:empty{display:none}#touch{display:none}
 @media(hover:none) and (pointer:coarse){#touch{display:block}}
+/* in play: small paper labels */
 #hud{position:fixed;inset:0;pointer-events:none}
-#hud .out{position:absolute;bottom:24px;background:rgb(27 28 30/.82);color:#fff;padding:8px 16px;font-variant-numeric:tabular-nums}
-#hud b{font-size:30px;line-height:1.1;font-weight:600}
-#left{left:24px;display:flex;gap:22px}#left span{display:grid;font-size:14px}#gun{right:24px}
+#hud .out{position:absolute;bottom:20px;padding:0 12px 2px;font-variant-numeric:tabular-nums}
+#hud b{font-size:38px;line-height:1.05;font-weight:400}
+#left{left:20px;display:flex;gap:24px;rotate:-.5deg}#left span{display:grid;font-size:18px;line-height:1.15}#gun{right:20px;rotate:.5deg}
 #cross,#marker{position:absolute;left:50%;top:50%}
-#cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0/.6)}
-#cross.off{opacity:.25}#cross.on i{background:#ff5a3c}#gun.low b,#life.low b{color:#ff8a5c}#what{font-style:normal}
-#hud #board{top:24px;right:24px;bottom:auto;display:grid;grid-template-columns:auto auto auto;gap:4px 14px;font-size:15px;text-align:right}#board span:nth-child(3n+1){text-align:left;padding-left:8px;border-left:4px solid #fff}#board span:nth-child(3n){min-width:46px;opacity:.75}
-#hurt{position:absolute;inset:0;opacity:0;transition:opacity .35s;box-shadow:inset 0 0 120px 30px rgb(200 40 20/.7)}#hurt.on{opacity:1;transition:none}
-#cross i:nth-child(1){width:2px;height:8px;left:-1px;bottom:0;transform:translateY(calc(-1*var(--gap)))}#cross i:nth-child(2){width:2px;height:8px;left:-1px;top:0;transform:translateY(var(--gap))}
-#cross i:nth-child(3){height:2px;width:8px;top:-1px;right:0;transform:translateX(calc(-1*var(--gap)))}#cross i:nth-child(4){height:2px;width:8px;top:-1px;left:0;transform:translateX(var(--gap))}
-#cross i:nth-child(5){width:2px;height:2px;left:-1px;top:-1px}
-#marker{opacity:0;color:#fff;transform:rotate(45deg)}#marker.body,#marker.head,#marker.down{opacity:1}#marker.head{color:#ffd34d}#marker.down{color:#ff4a2e}
-#marker::before,#marker::after{content:"";position:absolute;background:linear-gradient(90deg,currentColor 32%,transparent 32% 68%,currentColor 68%);width:34px;height:3px;left:-17px;top:-1.5px}
+#cross i{position:absolute;background:var(--ink);box-shadow:0 0 0 1.5px var(--paper);border-radius:2px}
+#cross.off{opacity:.3}#cross.on i{background:#d23c28}#gun.low b,#life.low b{color:#c22a16}#what{font-style:normal}
+#hud #board{top:20px;right:20px;bottom:auto;padding:4px 10px;display:grid;grid-template-columns:auto auto auto;gap:3px 14px;font-size:19px;line-height:1.2;text-align:right;rotate:.4deg}#board span:nth-child(3n+1){text-align:left;padding-left:9px;border-left:7px solid var(--ink);border-radius:3px 1px 4px 2px}#board span:nth-child(3n){min-width:52px;color:#5c5c62}
+#hurt{position:absolute;inset:0;opacity:0;transition:opacity .35s;background:var(--red) center/256px;-webkit-mask-image:radial-gradient(ellipse at center,transparent 48%,#000 100%);mask-image:radial-gradient(ellipse at center,transparent 48%,#000 100%)}#hurt.on{opacity:1;transition:none}
+#cross i:nth-child(1){width:2.5px;height:10px;left:-1.25px;bottom:0;transform:translateY(calc(-1*var(--gap))) rotate(3deg)}#cross i:nth-child(2){width:2.5px;height:10px;left:-1.25px;top:0;transform:translateY(var(--gap)) rotate(-3deg)}
+#cross i:nth-child(3){height:2.5px;width:10px;top:-1.25px;right:0;transform:translateX(calc(-1*var(--gap))) rotate(-3deg)}#cross i:nth-child(4){height:2.5px;width:10px;top:-1.25px;left:0;transform:translateX(var(--gap)) rotate(3deg)}
+#cross i:nth-child(5){width:3px;height:3px;left:-1.5px;top:-1.5px}
+#marker{opacity:0;color:var(--ink);transform:rotate(45deg)}#marker.body,#marker.head,#marker.down{opacity:1}#marker.head{color:#d9560c}#marker.down{color:#c22a16}
+#marker::before,#marker::after{content:"";position:absolute;background:linear-gradient(90deg,currentColor 32%,transparent 32% 68%,currentColor 68%);width:40px;height:4px;left:-20px;top:-2px;filter:drop-shadow(0 0 1px var(--paper)) drop-shadow(0 0 1px var(--paper))}
 #marker::after{rotate:90deg}
-#blocked{position:absolute;left:0;top:0;width:16px;height:16px;margin:-8px;transform:rotate(45deg);background:linear-gradient(#e2371c,#e2371c) center/100% 3px no-repeat,linear-gradient(#e2371c,#e2371c) center/3px 100% no-repeat}
+#blocked{position:absolute;left:0;top:0;width:20px;height:20px;margin:-10px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='%23c22a16' stroke-width='4' stroke-linecap='round' d='M3 4C8 8 12 13 17 17M17 3C12 8 8 12 3 17'/%3E%3C/svg%3E") center/contain no-repeat}
 </style>
 <link rel="preload" href="core.wasm" as="fetch" crossorigin>
+<link rel="preload" href="fonts/patrick-hand-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/cabin-sketch-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
   <div id="cross"><i></i><i></i><i></i><i></i><i></i></div><div id="marker"></div><div id="blocked" hidden></div>
-  <div id="tip" role="status" hidden></div>
-  <div id="hurt"></div><div id="board" class="out" hidden></div>
-  <div class="out" id="left"><span id="life" hidden><b id="health">100</b>Health</span><span><b id="downs">0</b><i id="what">Targets down</i></span><span id="accbox"><b id="acc">0%</b>Accuracy</span></div>
-  <div class="out" id="gun"><b id="ammo">30</b> <span id="mag">/ 30</span></div>
+  <div id="tip" class="card" role="status" hidden></div>
+  <div id="hurt"></div><div id="board" class="out card" hidden></div>
+  <div class="out card" id="left"><span id="life" hidden><b id="health">100</b>Health</span><span><b id="downs">0</b><i id="what">Targets down</i></span><span id="accbox"><b id="acc">0%</b>Accuracy</span></div>
+  <div class="out card" id="gun"><b id="ammo">30</b> <span id="mag">/ 30</span></div>
 </div>
 <main id="menu">
   <div id="spin" role="slider" tabindex="0" aria-label="Turn your character" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></div>
-  <button id="gear" class="glass" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
-  <section id="pane" class="glass">
+  <button id="gear" class="card" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.4 10.1L21.5 10.0L21.1 13.9L18.6 13.6L17.6 15.1L19.8 17.5L17.1 20.1L15.1 17.6L13.8 18.6L13.9 21.6L10.1 21.1L10.1 18.4L9.0 17.5L6.5 19.9L3.7 17.3L6.0 15.3L5.5 13.8L2.3 14.0L2.9 9.9L5.8 10.4L6.4 8.6L4.1 6.7L6.7 4.1L8.7 6.2L10.2 5.4L10.1 2.3L14.2 2.3L13.8 5.9L15.5 6.1L17.5 4.1L19.9 6.9L17.8 8.8z"/><path d="M12 8.8c2.2-.2 3.5 1.4 3.3 3.3s-1.6 3.300-3.4 3.100-3.200-1.500-3-3.3 1.200-3.2 3.500-3.200"/></svg></button>
+  <section id="pane">
     <h1>Greybox <br>shooter</h1>
     <h2>Weapon</h2>
     <div id="kit"></div>
@@ -90,7 +101,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;margin:0}d
   </section>
 </main>
 <dialog id="settings" aria-labelledby="setname">
-  <header><h2 id="setname">Settings</h2><button id="shut" aria-label="Close settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17"/></svg></button></header>
+  <header><h2 id="setname">Settings</h2><button id="shut" aria-label="Close settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3.5c5 4 9 9 14 13.5M17 3c-5 5-9 8-14 14"/></svg></button></header>
   <div class="two">
     <div class="set">
       <label for="sens">Mouse speed<output id="sensval" for="sens"></output><input id="sens" type="range" min="0.2" max="4" step="0.05" value="1"></label>
@@ -124,6 +135,7 @@ let gl=null;try{const c=document.createElement("canvas");gl=c.getContext("webgl2
 b.textContent="Could not start";document.getElementById("note").textContent=!gl?"Graphics acceleration is off in this browser. Open the browser settings, choose System, turn on graphics acceleration, then restart the browser.":!window.THREE||e.target.tagName==="SCRIPT"?"A game file was blocked or did not arrive. Pause any ad blocker for this page, then reload.":"The game hit an error: "+(e.message||"unknown")},true)</script>
 <script src="js/three.min.js"></script>
 <script src="js/core.js"></script>
+<script src="js/ink.js"></script>
 <script src="js/world.js"></script>
 <script src="js/home.js"></script>
 <script src="js/config.js"></script>

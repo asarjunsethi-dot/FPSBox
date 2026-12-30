@@ -1,10 +1,12 @@
-CORE.start().then(() => {
+// the lettering has to be there before names are drawn; a slow line only waits two seconds for it
+const LETTERS = Promise.race([Promise.all(["700 20px Sketch", "20px Hand"].map(f => document.fonts.load(f))), new Promise(ok => setTimeout(ok, 2000))]).catch(() => {});
+Promise.all([CORE.start(), LETTERS]).then(() => {
 const T = TUNING, $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-// ---------------------------------------------------------------- scene
+// ---------------------------------------------------------------- scene, all drawn in pencil: see ink.js
 // Shadows were half the cost of every pixel. Four samples, blended, look nearly the same as the seventeen that come with the library.
 {
   const c = THREE.ShaderChunk, a = c.shadowmap_pars_fragment.indexOf("#if defined( SHADOWMAP_TYPE_PCF )"), b = c.shadowmap_pars_fragment.indexOf("#elif defined( SHADOWMAP_TYPE_PCF_SOFT )");
@@ -17,7 +19,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const renderer = new THREE.WebGLRenderer({ canvas: $("view"), antialias: true, powerPreference: "high-performance" });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xd3d6d9); scene.fog = new THREE.Fog(0xd3d6d9, 45, 110);
+const ink = INK(); ink.page(); scene.background = new THREE.Color(LOOK.paper);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x85878a, 1.7));
 const sun = new THREE.DirectionalLight(0xffffff, 2.1);
 sun.position.set(22, 40, 26); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -25,12 +27,9 @@ Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 44, bottom: -44, n
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; scene.add(sun);
 const camera = new THREE.PerspectiveCamera(T.camera.fov, 1, 0.05, 200);
 camera.rotation.order = "YXZ";
-WORLD.build(scene);
+WORLD.build(scene, ink);
 
-// One mesh from several boxes: [width, height, depth, x, y, z, colour, turn]
-const boxes = list => WORLD.merge(list.map(([w, h, d, x, y, z, color, turn = 0]) =>
-  ({ geo: new THREE.BoxGeometry(w, h, d).toNonIndexed().rotateY(turn).translate(x, y, z), color })));
-const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+const paint = ink.paint(), blocks = ink.blocks;
 // Many copies drawn at once. Each copy keeps its own matrix and colour.
 function copies(geo, material, count) {
   const m = new THREE.InstancedMesh(geo, material, count);
@@ -38,34 +37,31 @@ function copies(geo, material, count) {
 }
 const pose = new THREE.Object3D(), tint = new THREE.Color();
 
-// ---------------------------------------------------------------- player model: grey boxes, facing negative z
-const suit = 0x55585c, skin = 0x84878b, dark = 0x26282a;
-const RIFLE = [[0.07, 0.12, 0.6, 0, 0, 0, dark], [0.05, 0.05, 0.3, 0, 0.02, -0.42, dark], [0.05, 0.2, 0.1, 0, -0.14, -0.05, dark]];
-const shapes = {}; // every body shares the same few shapes
+// ---------------------------------------------------------------- player model: soft blocks in pencil, facing negative z
+const RIFLE = LOOK.figure.rifle, shapes = {}; // every body shares the same few shapes
 function person(colored) {
-  const shirt = colored ? paint.clone() : paint, body = new THREE.Group(); body.rotation.order = "YXZ";
-  const part = (parent, name, list, mat = paint) => { const m = new THREE.Mesh(shapes[name] ??= boxes(list), mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
-  const legs = [-0.13, 0.13].map(x => {
-    const l = new THREE.Group(); l.position.set(x, 0.85, 0); body.add(l);
-    part(l, "leg", [[0.2, 0.85, 0.24, 0, -0.425, 0, suit]]); return l;
-  });
+  const shirt = colored ? paint.clone() : paint, body = new THREE.Group(); body.rotation.order = "YXZ"; if (colored) { shirt.onBeforeCompile = paint.onBeforeCompile; shirt.customProgramCacheKey = paint.customProgramCacheKey; }
+  const part = (parent, name, mat = paint) => {
+    const m = new THREE.Mesh(shapes[name] ??= blocks(LOOK.figure[name]), mat); m.castShadow = m.receiveShadow = true;
+    m.add(new THREE.Mesh(shapes[name], ink.outline)); parent.add(m); return m;
+  };
+  const legs = [-0.13, 0.13].map(x => { const l = new THREE.Group(); l.position.set(x, 0.85, 0); body.add(l); part(l, "leg"); return l; });
   const torso = new THREE.Group(); torso.position.y = 0.85; body.add(torso);
-  part(torso, colored ? "shirt" : "torso", [[0.5, 0.6, 0.28, 0, 0.3, 0, colored ? 0xffffff : skin]], shirt);
-  const head = part(torso, "head", [[0.27, 0.28, 0.27, 0, 0, 0, skin]]); head.position.y = 0.77;
-  const arms = new THREE.Group(); arms.position.set(0, 0.52, 0); torso.add(arms);
-  part(arms, "arms", [[0.13, 0.13, 0.5, 0.27, -0.06, -0.2, suit], [0.13, 0.13, 0.6, -0.1, -0.06, -0.3, suit, -0.75]]);
-  const gun = new THREE.Group(); gun.position.set(0.22, 0.04, -0.4); arms.add(gun); part(gun, "gun", RIFLE);
+  part(torso, "torso", shirt);
+  const head = part(torso, "head"); head.position.y = 0.77;
+  const arms = new THREE.Group(); arms.position.set(0, 0.52, 0); torso.add(arms); part(arms, "arms");
+  const gun = new THREE.Group(); gun.position.set(0.22, 0.04, -0.4); arms.add(gun); part(gun, "rifle");
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, -0.6); gun.add(muzzle);
-  const flash = new THREE.Mesh(shapes.flash ??= new THREE.OctahedronGeometry(0.11), shapes.glow ??= new THREE.MeshBasicMaterial({ color: 0xfff1c9 }));
+  const flash = new THREE.Mesh(shapes.flash ??= WORLD.merge([0, Math.PI / 2].map(a => ({ geo: new THREE.PlaneGeometry(0.42, 0.42).toNonIndexed().rotateY(a), color: 0 }))), shapes.star ??= ink.star());
   flash.visible = false; muzzle.add(flash);
   return { body, legs, torso, head, arms, gun, muzzle, flash, shirt };
 }
 const { body, legs, torso, head, arms, gun, muzzle, flash } = person(false); scene.add(body);
-const others = OTHERS({ scene, person, walk: walkOther });
+const others = OTHERS({ scene, person, walk: walkOther, ink });
 
 // ---------------------------------------------------------------- targets
-const targetMesh = copies(boxes([[0.36, 0.85, 0.26, 0, 0.425, 0, 0xd9622b], [0.56, 0.6, 0.3, 0, 1.15, 0, 0xd9622b], [0.28, 0.3, 0.28, 0, 1.62, 0, 0xf0a27e]]),
-  new THREE.MeshLambertMaterial({ vertexColors: true }), CORE.targets.length);
+const targetMesh = copies(blocks(LOOK.dummy), paint, CORE.targets.length), targetLine = copies(targetMesh.geometry, ink.outline, CORE.targets.length);
+targetLine.instanceMatrix = targetMesh.instanceMatrix; // the outline moves with it
 targetMesh.castShadow = targetMesh.receiveShadow = true;
 const targets = CORE.targets.map((t, i) => {
   targetMesh.setColorAt(i, tint.setRGB(1, 1, 1));
@@ -125,7 +121,7 @@ function showShot({ hit, end }) {
   CORE.match.fired();
   if (hit) {
     if (hit.target) damage(hit.target, hit.head); else leaveMark(hit);
-    burst(hit.point, hit.normal, hit.target ? (hit.head ? 0xffd34d : 0xe8712f) : 0xf2efe6);
+    burst(hit.point, hit.normal, hit.target ? (hit.head ? RED : LOOK.accent) : LOOK.ink);
   }
   body.rotation.y = player.facing = look.yaw; body.updateMatrixWorld(true);
   drawTracer(muzzle.getWorldPosition(tip), end);
@@ -145,11 +141,11 @@ function damage(t, isHead) {
   marker.life = down ? 0.35 : 0.16; marker.kind = down ? "down" : isHead ? "head" : "body";
   sound.hit(isHead, down);
 }
-const marker = { life: 0, kind: "" };
+const RED = 0xd23c28, marker = { life: 0, kind: "" };
 
 // tracers, sparks and bullet marks are recycled, never created mid game
 const tracers = (() => {
-  const geo = new THREE.BoxGeometry(0.03, 0.03, 1), mat = new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.85 });
+  const geo = new THREE.BoxGeometry(0.022, 0.022, 1), mat = new THREE.MeshBasicMaterial({ color: LOOK.ink, transparent: true, opacity: 0.7 });
   return Array.from({ length: 12 }, () => { const m = new THREE.Mesh(geo, mat); m.visible = false; scene.add(m); return { m, from: V(), dir: V(), length: 0, travelled: 0 }; });
 })();
 let nextTracer = 0;
@@ -166,14 +162,14 @@ function updateTracers(dt) {
     t.m.position.copy(t.from).addScaledVector(t.dir, (front + tail) / 2); t.m.scale.z = Math.max(0.01, front - tail);
   }
 }
-const marks = copies(new THREE.CircleGeometry(0.05, 10), new THREE.MeshBasicMaterial({ color: 0x1d1e20, polygonOffset: true, polygonOffsetFactor: -2 }), 60);
+const marks = copies(new THREE.PlaneGeometry(0.2, 0.2), ink.scribble(), 60);
 marks.count = 0; let nextMark = 0;
 function leaveMark(hit) {
   pose.position.copy(hit.point).addScaledVector(hit.normal, 0.006); pose.scale.setScalar(1);
   pose.lookAt(tip.copy(pose.position).add(hit.normal)); pose.updateMatrix();
   const i = nextMark++ % 60; marks.setMatrixAt(i, pose.matrix); marks.count = Math.min(60, nextMark); marks.instanceMatrix.needsUpdate = true;
 }
-const SPARKS = 72, sparkMesh = copies(new THREE.BoxGeometry(0.035, 0.035, 0.035), new THREE.MeshBasicMaterial(), SPARKS);
+const SPARKS = 72, sparkMesh = copies(new THREE.BoxGeometry(0.02, 0.075, 0.02), new THREE.MeshBasicMaterial(), SPARKS);
 const sparks = Array.from({ length: SPARKS }, (_, i) => { sparkMesh.setColorAt(i, tint.setRGB(1, 1, 1)); return { pos: V(), vel: V(), life: 0 }; });
 sparkMesh.visible = false; let nextSpark = 0;
 function burst(point, normal, color) {
@@ -187,16 +183,16 @@ function burst(point, normal, color) {
 }
 function updateSparks(dt) {
   if (!sparkMesh.visible) return;
-  let alive = false; pose.rotation.set(0, 0, 0);
+  let alive = false;
   sparks.forEach((s, i) => {
     if (s.life > 0) { s.life -= dt; s.vel.y -= 12 * dt; s.pos.addScaledVector(s.vel, dt); alive = true; }
-    pose.position.copy(s.pos); pose.scale.setScalar(Math.max(0, s.life) * 3.5); pose.updateMatrix(); sparkMesh.setMatrixAt(i, pose.matrix);
+    pose.position.copy(s.pos); pose.rotation.set(i * 1.7, 0, i * 2.3); pose.scale.setScalar(Math.max(0, s.life) * 3.5); // short pencil flecks pose.updateMatrix(); sparkMesh.setMatrixAt(i, pose.matrix);
   });
   sparkMesh.instanceMatrix.needsUpdate = true; sparkMesh.visible = alive;
 }
 
 function updateTargets(dt) {
-  if (targetMesh.visible === versus()) targetMesh.visible = !versus();
+  if (targetMesh.visible === versus()) targetMesh.visible = targetLine.visible = !versus();
   if (versus()) return;
   pose.scale.setScalar(1);
   for (const t of targets) {
@@ -457,7 +453,7 @@ function onShot(peer, v) {
   const o = others.find(peer.id); if (!o || o.dead || v.byteLength !== 14) return;
   spot.set(v.getFloat32(1), v.getFloat32(5), v.getFloat32(9)); if (![spot.x, spot.y, spot.z].every(Number.isFinite)) return;
   o.sinceShot = 0; if (!playing) return;
-  o.p.body.updateMatrixWorld(true); drawTracer(o.p.muzzle.getWorldPosition(tipOf), spot); if (v.getUint8(13)) burst(spot, flat, 0xf2efe6);
+  o.p.body.updateMatrixWorld(true); drawTracer(o.p.muzzle.getWorldPosition(tipOf), spot); if (v.getUint8(13)) burst(spot, flat, LOOK.ink);
   sound.shot(30, 0.8 / (1 + Math.hypot(o.x - player.pos.x, o.z - player.pos.z) / 9));
 }
 function updateOnline(dt) {
@@ -515,6 +511,7 @@ const quality = { level: 0, from: 0, before: 0, frames: 0, time: 0, calm: 0, rai
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY.maxPixelRatio) * QUALITY.levels[quality.level]); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / Math.max(1, innerHeight); camera.updateProjectionMatrix(); redraw = true;
+  const c = $("view"); ink.resize(c.width, c.height, Math.max(0.7, c.height / 900));
 }
 addEventListener("resize", resize);
 const setLevel = n => { quality.level = n; resize(); };
@@ -554,7 +551,7 @@ function warmUp() {
   hidden.forEach(o => o.visible = true); renderer.render(scene, camera); hidden.forEach(o => o.visible = false); marks.count = 0;
 }
 const r0 = T.rifle;
-const home = HOME({ sun, scene, camera, renderer, boxes, paint, body, legs, torso, arms, gun, head, flash, items: [
+const home = HOME({ sun, scene, camera, renderer, ink, paint, body, legs, torso, arms, gun, head, flash, items: [
   { name: "Rifle", parts: RIFLE, state: () => `${rifle.ammo} of ${r0.magazine} rounds`, about: `${r0.bodyDamage} damage, ${r0.headDamage} to the head. ${r0.shotsPerSecond} shots a second. Reloads in ${r0.reloadTime} seconds.`, turn: -1.95, height: 1.1, zoom: 0.78 },
 ] });
 if (NET.available() && NET.relay.on) NET.findRelay(); // ask early, so Play does not wait for it

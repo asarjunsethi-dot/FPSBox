@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 30 December 2026: everything in pencil
+
+- The whole game is now one pencil drawing: players, rifle, targets, arena, horizon, effects, home screen, settings and the labels in play. Style number 4 of 20.
+- Hatching follows the light: sunlit paper stays blank, shade is hatched, shadows are cross hatched. Strokes keep the same size near and far and stick to what they are drawn on.
+- The arena is drawn lighter than people, so players and orange targets stand out. Each rival has a coloured pencil.
+- Shapes, colours and materials are data in Blood (`core/look.blood`). A test there checks that the head is not drawn wider than its hit zone. Hit zones did not change.
+- Lettering is served from the game itself, no longer from Google.
+- Cost of drawing one frame on a slow test machine without a graphics card, at 1280 by 720: 43 to 47 ms before, 47 to 52 ms after. The first version took 250 ms and was reworked. Not measured on a real graphics card.
+- Tests: 13 in Blood, 22 online checks direct and 22 relayed, eight players over two arenas, and the service going down and coming back.
+
+![Playing alone](docs/screenshots/single-player.png)
+
 ## 30 December 2026: relay, so players cannot see each other's internet address
 
 - Every line between players now goes through Cloudflare's relay. A small Worker (`relay/worker.js`) keeps the key and hands out passes that end after four hours, only to the game's own page and at most 20 a minute for each connection.

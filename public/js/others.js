@@ -1,12 +1,13 @@
 // The other players: smooth movement from uneven messages, a body for each, and a name above it.
-const OTHERS = ({ scene, person, walk }) => {
+const OTHERS = ({ scene, person, walk, ink }) => {
   const list = [], spare = [], TURN = Math.PI * 2, wrap = a => a - TURN * Math.round(a / TURN);
-  const COLORS = [0x3f7fbf, 0x3f9b6c, 0x9a6bc4, 0xc9a227, 0xbf4f6b];
+  const COLORS = LOOK.players;
 
   function tag(name) { // text drawn once into a small picture
     const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d");
-    g.font = '600 28px Saira,"Segoe UI",sans-serif'; const w = Math.min(248, g.measureText(name).width + 24);
-    g.fillStyle = "rgba(27,28,30,.72)"; g.fillRect(128 - w / 2, 4, w, 40); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(name, 128, 25, 232);
+    g.font = '30px Hand,"Segoe UI",sans-serif'; const w = Math.min(244, g.measureText(name).width + 28), x = 128 - w / 2;
+    g.beginPath(); g.moveTo(x, 7); g.lineTo(x + w - 2, 4); g.lineTo(x + w, 42); g.lineTo(x + 3, 44); g.closePath(); g.fillStyle = ink.css(LOOK.paper); g.fill(); g.strokeStyle = g.fillStyle = ink.css(LOOK.ink); g.lineWidth = 2.5; g.lineJoin = "round"; g.stroke();
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(name, 128, 25, 228);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false, fog: false })); s.material.map.colorSpace = THREE.SRGBColorSpace; s.scale.set(1.5, 0.28, 1); s.position.y = 2.1; return s;
   }
   function add(peer) {
