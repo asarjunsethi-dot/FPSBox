@@ -1,0 +1,6 @@
+{
+  "name": "greybox-shooter",
+  "private": true,
+  "scripts": { "start": "node tests/server.js", "test": "node tests/online.js && node tests/online.js relay" },
+  "devDependencies": { "playwright": "*", "ws": "^8.18.0" }
+}

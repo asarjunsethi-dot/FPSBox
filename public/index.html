@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Greybox shooter</title>
-<meta name="claude:search" content="A third person shooter prototype played in the browser with keyboard and mouse. The player runs, jumps, crouches and fires a rifle at orange practice targets around a grey box arena with a two level building, a tower, ramps, stairs, containers and cover. The home screen shows the character on a round stand, which can be dragged to spin, beside a glass pane with its weapon and the Play button, with settings behind an icon. Also called a greybox, blockout or TPS test level.">
+<meta name="claude:search" content="A third person shooter prototype played in the browser with keyboard and mouse. The player runs, jumps, crouches and fires a rifle at orange practice targets around a grey box arena with a two level building, a tower, ramps, stairs, containers and cover. The home screen shows the character on a round stand, which can be dragged to spin, beside a glass pane with its weapon and the Play button. Friends can join the same arena through a link where online play is set up, with settings behind an icon. Also called a greybox, blockout or TPS test level.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Saira:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light;--ink:#1b1c1e;--paper:#eceded;--hit:#d9622b}
@@ -27,9 +27,9 @@ h1{font-size:clamp(34px,3.7vw,52px);line-height:1;font-weight:700;letter-spacing
 .item canvas{display:block;width:104px;height:63px;grid-row:span 2}.item b{align-self:end;font-size:21px;font-weight:700}.item span{align-self:start;font-size:15px}
 .item em{grid-column:1/-1;display:none;padding-top:8px;font-style:normal;font-size:15px;line-height:1.5}.item[aria-pressed=true] b{color:#a83f10}.item[aria-pressed=true] em{display:block}
 #play{flex:none;min-height:72px;margin-top:6px;border-radius:18px;font-size:26px;letter-spacing:-.02em;color:#fff;background:#c9531e}#play:hover{background:#b54817}
-#note,#touch{font-size:14px}
-#hint{position:absolute;left:calc((100% - clamp(320px,33vw,440px))/2);bottom:24px;transform:translateX(-50%);padding:8px 16px;border-radius:18px;font-size:14px;white-space:nowrap;pointer-events:none}
-@media(max-width:760px),(max-aspect-ratio:1.15){#pane{inset:auto 0 0;width:auto;padding:18px 20px 20px;gap:10px}h1{font-size:26px;margin:0}h1 br{display:none}.item{padding:8px 0}#play{min-height:62px}#gear{left:16px;top:16px}#hint{left:50%;bottom:auto;top:26px}}
+#note,#touch,#room{font-size:14px}#room:empty{display:none}
+#friends{display:grid;gap:10px}#name{height:44px;padding:0 14px;border:0;border-radius:22px;background:rgb(255 255 255/.6);color:var(--ink);font:500 16px/1 Manrope,"Segoe UI",sans-serif}#name::placeholder{color:#55585c}
+@media(max-width:760px),(max-aspect-ratio:1.15){#pane{inset:auto 0 0;width:auto;padding:18px 20px 20px;gap:10px}h1{font-size:26px;margin:0}h1 br{display:none}.item{padding:8px 0}#play{min-height:62px}#gear{left:16px;top:16px}}
 @media(max-height:480px){.item{padding-block:6px}.item canvas{height:40px}#play{min-height:54px}#pane{gap:8px}}
 /* settings: frosts the whole screen */
 #settings{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:clamp(20px,9vh,84px) max(20px,calc(50% - 450px));overflow:auto;color:var(--ink);background:rgb(236 237 238/.72);-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px);font:500 16px/1.4 Manrope,"Segoe UI",sans-serif}
@@ -51,7 +51,9 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;margin:0}d
 #left{left:24px;display:flex;gap:22px}#left span{display:grid;font-size:14px}#gun{right:24px}
 #cross,#marker{position:absolute;left:50%;top:50%}
 #cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0/.6)}
-#cross.off{opacity:.25}#cross.on i{background:#ff5a3c}#gun.low b{color:#ff8a5c}
+#cross.off{opacity:.25}#cross.on i{background:#ff5a3c}#gun.low b,#life.low b{color:#ff8a5c}#what{font-style:normal}
+#hud #board{top:24px;right:24px;bottom:auto;display:grid;grid-template-columns:auto auto auto;gap:4px 14px;font-size:15px;text-align:right}#board span:nth-child(3n+1){text-align:left;padding-left:8px;border-left:4px solid #fff}#board span:nth-child(3n){min-width:46px;opacity:.75}
+#hurt{position:absolute;inset:0;opacity:0;transition:opacity .35s;box-shadow:inset 0 0 120px 30px rgb(200 40 20/.7)}#hurt.on{opacity:1;transition:none}
 #cross i:nth-child(1){width:2px;height:8px;left:-1px;bottom:0;transform:translateY(calc(-1*var(--gap)))}#cross i:nth-child(2){width:2px;height:8px;left:-1px;top:0;transform:translateY(var(--gap))}
 #cross i:nth-child(3){height:2px;width:8px;top:-1px;right:0;transform:translateX(calc(-1*var(--gap)))}#cross i:nth-child(4){height:2px;width:8px;top:-1px;left:0;transform:translateX(var(--gap))}
 #cross i:nth-child(5){width:2px;height:2px;left:-1px;top:-1px}
@@ -66,17 +68,23 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;margin:0}d
 <div id="hud" hidden>
   <div id="cross"><i></i><i></i><i></i><i></i><i></i></div><div id="marker"></div><div id="blocked" hidden></div>
   <div id="tip" role="status" hidden></div>
-  <div class="out" id="left"><span><b id="downs">0</b>Targets down</span><span><b id="acc">0%</b>Accuracy</span></div>
+  <div id="hurt"></div><div id="board" class="out" hidden></div>
+  <div class="out" id="left"><span id="life" hidden><b id="health">100</b>Health</span><span><b id="downs">0</b><i id="what">Targets down</i></span><span id="accbox"><b id="acc">0%</b>Accuracy</span></div>
   <div class="out" id="gun"><b id="ammo">30</b> <span id="mag">/ 30</span></div>
 </div>
 <main id="menu">
   <div id="spin" role="slider" tabindex="0" aria-label="Turn your character" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></div>
   <button id="gear" class="glass" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
-  <p id="hint" class="glass">Drag to spin</p>
   <section id="pane" class="glass">
     <h1>Greybox <br>shooter</h1>
     <h2>Weapon</h2>
     <div id="kit"></div>
+    <div id="friends" hidden>
+      <input id="name" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="nickname" spellcheck="false">
+      <button id="make" class="line">Play with friends</button>
+      <div id="share" class="pair" hidden><button id="copy" class="line">Copy link</button><button id="leave" class="line">Leave room</button></div>
+      <p id="room" role="status"></p>
+    </div>
     <p id="touch">Playing needs a keyboard and mouse.</p>
     <p id="note" role="status"></p>
     <button id="play" disabled>Loading</button>
@@ -120,6 +128,9 @@ b.textContent="Could not start";document.getElementById("note").textContent=!gl?
 <script src="js/map.js"></script>
 <script src="js/world.js"></script>
 <script src="js/home.js"></script>
+<script src="js/config.js"></script>
+<script src="js/net.js"></script>
+<script src="js/others.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

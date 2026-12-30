@@ -1,6 +1,6 @@
 // The home screen: your character on a round stand in the arena. Drag to spin it, or pick the weapon to look at it.
 // It borrows the real player model, and the game puts the model back by itself on the first frame of play.
-const HOME = ({ scene, camera, renderer, boxes, paint, body, legs, torso, arms, gun, head, flash, items }) => {
+const HOME = ({ sun, scene, camera, renderer, boxes, paint, body, legs, torso, arms, gun, head, flash, items }) => {
   const $ = id => document.getElementById(id), ease = (rate, dt) => 1 - Math.exp(-rate * dt), FULL = Math.PI * 2;
   const SPOT = { x: 0, y: 0.14, z: 23.5 }, EYE = { y: 1.45, z: 29.4 }; // where the character stands, and where it is seen from
   const FRONT = -2.75, WHOLE = { turn: null, height: 0.98, zoom: 1 };
@@ -11,7 +11,15 @@ const HOME = ({ scene, camera, renderer, boxes, paint, body, legs, torso, arms, 
   const disc = (r, h, y, color) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 64), new THREE.MeshLambertMaterial({ color })); m.position.y = y; m.castShadow = m.receiveShadow = true; stand.add(m); };
   disc(0.92, 0.08, 0.04, 0xd9622b); disc(0.86, 0.14, 0.07, 0xeceded);
 
-  let angle = FRONT, speed = 0, goal = null, held = null, view = WHOLE, height = WHOLE.height, zoom = 1, time = 0, lift = null, odd = false, turned = false;
+  // On this screen the whole shadow picture is spent on the character, which is seen up close.
+  const WIDE = { at: sun.position.clone(), size: sun.shadow.camera.right };
+  const light = near => {
+    const s = near ? 7 : WIDE.size; sun.position.copy(WIDE.at); sun.target.position.set(0, 0, 0);
+    if (near) { sun.position.x += SPOT.x; sun.position.z += SPOT.z; sun.target.position.set(SPOT.x, 0, SPOT.z); }
+    sun.target.updateMatrixWorld(); Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s }); sun.shadow.camera.updateProjectionMatrix();
+  };
+
+  let angle = FRONT, speed = 0, goal = null, held = null, view = WHOLE, height = WHOLE.height, zoom = 1, time = 0, lift = null, odd = false;
 
   // ---- weapon rows, each with a picture taken from the real model
   const picture = parts => {
@@ -47,7 +55,7 @@ const HOME = ({ scene, camera, renderer, boxes, paint, body, legs, torso, arms, 
 
   // ---- spinning
   const spin = $("spin");
-  const touched = () => { goal = null; if (!turned) { turned = true; $("hint").hidden = true; } };
+  const touched = () => { goal = null; };
   spin.addEventListener("pointerdown", e => { if (e.button) return; held = { id: e.pointerId, x: e.clientX, at: e.timeStamp }; speed = 0; goal = null; spin.setPointerCapture(e.pointerId); });
   spin.addEventListener("pointermove", e => {
     if (held?.id !== e.pointerId) return;
@@ -79,17 +87,17 @@ const HOME = ({ scene, camera, renderer, boxes, paint, body, legs, torso, arms, 
   }
   function pose() {
     const breath = still.matches ? 0 : Math.sin(time * 1.9);
-    body.visible = true; body.position.set(SPOT.x, SPOT.y, SPOT.z); body.rotation.y = stand.rotation.y = angle;
+    body.visible = true; body.position.set(SPOT.x, SPOT.y, SPOT.z); body.rotation.x = 0; body.rotation.y = stand.rotation.y = angle;
     legs.forEach(l => { l.position.y = 0.85; l.scale.y = 1; l.rotation.x = 0; });
     torso.position.y = 0.85 + breath * 0.006; torso.rotation.x = 0; arms.rotation.x = -0.3 + breath * 0.018; head.rotation.x = breath * 0.012;
     gun.rotation.z = 0; gun.position.z = -0.4; flash.visible = false;
   }
   return {
     enter() {
-      stand.visible = true; [scene.fog.near, scene.fog.far] = HAZE; lift = null; angle = FRONT; speed = 0; goal = held = null; show(WHOLE); height = view.height; zoom = 1;
+      stand.visible = true; light(true); [scene.fog.near, scene.fog.far] = HAZE; lift = null; angle = FRONT; speed = 0; goal = held = null; show(WHOLE); height = view.height; zoom = 1;
       cards.forEach(c => c.state.textContent = c.item.state());
     },
-    leave() { stand.visible = false; [scene.fog.near, scene.fog.far] = CLEAR; held = null; box.close(); camera.clearViewOffset(); },
+    leave() { stand.visible = false; light(false); [scene.fog.near, scene.fog.far] = CLEAR; held = null; box.close(); camera.clearViewOffset(); },
     // Returns true when the picture has changed.
     update(dt, forced) {
       if (box.open && !forced) return false; // rest behind the frosted settings
