@@ -5,7 +5,11 @@ Newest first.
 ## 30 December 2026: connected to Supabase
 
 - The game now holds the project address and the publishable key, so "Play with friends" appears.
+- Tested on https://fpsbox.vercel.app with the real project: two browsers met in a room and played over a direct line, and again with direct lines blocked. Both browsers ran on one machine, so ping between homes is not known yet.
+- Still to do: run `supabase/migrations/0001_game_log.sql` in Supabase. Until then rounds are played but not saved.
 - Player names are left out of the game log, because the log is public.
+
+![Live room](docs/screenshots/live-room.png)
 
 ## 30 December 2026: rules rewritten in Blood
 
