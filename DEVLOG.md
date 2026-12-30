@@ -4,10 +4,9 @@ Newest first.
 
 ## 30 December 2026: relay, so players cannot see each other's internet address
 
-- With a Cloudflare key set in Vercel, every line between players goes through Cloudflare's relay. The key stays on the server; players get passes that end after four hours.
-- If the relay fails, messages go through Supabase. The game never quietly returns to direct lines.
-- Until the key is set, direct lines stay and the home screen says so.
-- Tested with a real relay program (coturn): both sides use only relay addresses. Cloudflare itself is not tested yet, because it needs the key.
+- Every line between players now goes through Cloudflare's relay. A small Worker (`relay/worker.js`) keeps the key and hands out passes that end after four hours, only to the game's own page and at most 20 a minute for each connection.
+- If the relay fails, messages go through Supabase. The game never returns to direct lines.
+- Tested with a local relay program (coturn), then with Cloudflare itself: relay on both sides, and only relay addresses are sent. That last test reached Cloudflare over a web tunnel, so its ping says nothing about real play.
 
 ## 30 December 2026: press Play to join, and scoring in Blood
 

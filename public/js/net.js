@@ -7,12 +7,11 @@ const NET = (() => {
   const me = random(10), peers = new Map(), text = new TextDecoder();
   let client = null, channel = null, room = "", name = "", on = {}, ready = false, timer = 0, lastRelay = 0, run = 0, since = 0;
 
-  // Where a relay is set up (api/relay.js), every line goes through it and nobody's internet address is shown.
-  // Only a clear "no relay here" allows direct lines. If the relay merely fails, messages go through Supabase instead.
-  const relay = { known: false, on: true, servers: null, at: 0, busy: null };
-  const findRelay = () => relay.busy ??= fetch("api/relay", { cache: "no-store", signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(a => {
-    if (a.relay === false) relay.on = false; else if (a.relay === true && a.servers?.length) { relay.on = true; relay.servers = a.servers; relay.at = performance.now(); } else return;
-    relay.known = true;
+  // Where a relay is set up (relayUrl in config.js, answered by relay/worker.js), every line goes through it and nobody's internet address is shown.
+  // Only an empty relayUrl allows direct lines. If the relay merely fails, messages go through Supabase instead.
+  const relay = { on: !!CONFIG.relayUrl, servers: null, at: 0, busy: null };
+  const findRelay = () => relay.busy ??= fetch(CONFIG.relayUrl, { cache: "no-store", signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(a => {
+    if (a.servers?.length) { relay.servers = a.servers; relay.at = performance.now(); }
   }).catch(() => {}).finally(() => { relay.busy = null; });
   // Belt and braces: whatever the browser put in, only relay addresses leave this computer.
   const hide = sdp => relay.on ? sdp.split("\r\n").filter(l => !l.startsWith("a=candidate:") || / typ relay( |$)/.test(l)).map(l => l.replace(/ raddr \S+ rport \d+/, " raddr 0.0.0.0 rport 0")).join("\r\n") : sdp;
@@ -25,7 +24,7 @@ const NET = (() => {
 
   async function join(code, who, handlers) {
     leave(); const mine = ++run; room = code; name = clean(who); on = handlers;
-    await Promise.all([load(), relay.known && !(relay.on && performance.now() - relay.at > 3600000) ? 0 : findRelay()]); if (mine !== run) return;
+    await Promise.all([load(), relay.on && !(relay.servers && performance.now() - relay.at < 3600000) ? findRelay() : 0]); if (mine !== run) return;
     client = new RealtimeClient(CONFIG.supabaseUrl.replace(/^http/, "ws").replace(/\/$/, "") + "/realtime/v1", { params: { apikey: CONFIG.supabaseKey } });
     const ch = channel = client.channel("room:" + code, { config: { broadcast: { self: false, ack: false } } });
     const hear = (event, use) => ch.on("broadcast", { event }, m => { const p = m.payload; if (ch === channel && p && typeof p.f === "string" && p.f !== me && (!p.t || p.t.includes(me))) use(p); });

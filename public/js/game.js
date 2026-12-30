@@ -557,7 +557,7 @@ const r0 = T.rifle;
 const home = HOME({ sun, scene, camera, renderer, boxes, paint, body, legs, torso, arms, gun, head, flash, items: [
   { name: "Rifle", parts: RIFLE, state: () => `${rifle.ammo} of ${r0.magazine} rounds`, about: `${r0.bodyDamage} damage, ${r0.headDamage} to the head. ${r0.shotsPerSecond} shots a second. Reloads in ${r0.reloadTime} seconds.`, turn: -1.95, height: 1.1, zoom: 0.78 },
 ] });
-if (NET.available()) NET.findRelay().then(roomText);
+if (NET.available() && NET.relay.on) NET.findRelay(); // ask early, so Play does not wait for it
 respawn(); resize(); updateTargets(0); warmUp(); home.enter();
 $("play").disabled = $("match").disabled = false; $("play").textContent = "Play"; showOnline();
 requestAnimationFrame(frame);
