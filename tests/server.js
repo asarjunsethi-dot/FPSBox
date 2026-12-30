@@ -2,11 +2,12 @@
 // Run it by itself to try online play on one computer: node tests/server.js
 const http = require("http"), fs = require("fs"), path = require("path"), { WebSocketServer } = require("ws");
 const root = path.join(__dirname, "..", "public"), TYPES = { ".js": "text/javascript", ".html": "text/html", ".wasm": "application/wasm" };
-module.exports = (port = 0, { delay = 0, online = true } = {}) => new Promise(done => {
+module.exports = (port = 0, { delay = 0, online = true, relay = require("../api/relay") } = {}) => new Promise(done => {
   const stats = { messages: 0, logs: [] };
   const server = http.createServer((q, r) => {
     const url = new URL(q.url, "http://x");
     if (url.pathname === "/rest/v1/rpc/log_round") { let s = ""; q.on("data", d => s += d).on("end", () => { stats.logs.push(JSON.parse(s)); r.writeHead(204); r.end(); }); return; }
+    if (url.pathname === "/api/relay") return relay(q, r);
     if (url.pathname === "/js/config.js" && online) { r.writeHead(200, { "content-type": TYPES[".js"] }); return r.end('const CONFIG={supabaseUrl:location.origin,supabaseKey:"test"}'); }
     const f = path.join(root, url.pathname === "/" ? "index.html" : url.pathname);
     if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }

@@ -25,7 +25,7 @@ The compiled file, `public/core.wasm`, is kept here, so playing or deploying nee
 Finished rounds are saved in Supabase. A daily job copies them to `logs/rounds.jsonl` here.
 
 Good to know:
-- Players in an arena can see each other's internet address, as with any direct connection. The home screen says so. A paid or free relay service would hide it.
+- With the relay switched on (step 4 below), players never see each other's internet address. Without it they can, and the home screen says so. If the relay fails, messages go through Supabase; the game never falls back to a direct line.
 - Each browser reports its own results, so a determined cheat could lie. That is fine for casual play, not for ranked play or prizes.
 - The game log is public, so it says "Player 1", not real names. The winner is always Player 1.
 
@@ -34,6 +34,7 @@ Good to know:
 1. **Supabase:** create a project, open the SQL editor and run `supabase/migrations/0001_game_log.sql`.
 2. **Settings:** put the project address and the *publishable* key in `public/js/config.js`. Never a secret key.
 3. **Vercel:** import this repository. `vercel.json` holds the settings, and every push to `main` then goes live.
+4. **Relay:** in Cloudflare, open Realtime and create a TURN key. In Vercel, add its two values as the environment variables `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`, then redeploy. Never put them in this repository.
 
 ## Work on it
 
@@ -54,7 +55,7 @@ npm run core
 ```bash
 npm test
 ```
-Real browsers play each other, once directly and once relayed. Eight players then fill two arenas, and the online service is switched off and on again.
+Real browsers play each other, once directly and once relayed. `node tests/relay.js` checks the relay and needs coturn installed. Eight players then fill two arenas, and the online service is switched off and on again.
 
 | Where | What |
 | --- | --- |
@@ -70,4 +71,5 @@ Real browsers play each other, once directly and once relayed. Eight players the
 | `public/js/net.js` | Rooms and messages |
 | `public/js/others.js` | Drawing the other players smoothly |
 | `public/js/home.js` | Home screen |
+| `api/relay.js` | Hands out short passes for the relay, on the server |
 | `DEVLOG.md` | What changed, with pictures |

@@ -7,6 +7,16 @@ const NET = (() => {
   const me = random(10), peers = new Map(), text = new TextDecoder();
   let client = null, channel = null, room = "", name = "", on = {}, ready = false, timer = 0, lastRelay = 0, run = 0, since = 0;
 
+  // Where a relay is set up (api/relay.js), every line goes through it and nobody's internet address is shown.
+  // Only a clear "no relay here" allows direct lines. If the relay merely fails, messages go through Supabase instead.
+  const relay = { known: false, on: true, servers: null, at: 0, busy: null };
+  const findRelay = () => relay.busy ??= fetch("api/relay", { cache: "no-store", signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(a => {
+    if (a.relay === false) relay.on = false; else if (a.relay === true && a.servers?.length) { relay.on = true; relay.servers = a.servers; relay.at = performance.now(); } else return;
+    relay.known = true;
+  }).catch(() => {}).finally(() => { relay.busy = null; });
+  // Belt and braces: whatever the browser put in, only relay addresses leave this computer.
+  const hide = sdp => relay.on ? sdp.split("\r\n").filter(l => !l.startsWith("a=candidate:") || / typ relay( |$)/.test(l)).map(l => l.replace(/ raddr \S+ rport \d+/, " raddr 0.0.0.0 rport 0")).join("\r\n") : sdp;
+
   const available = () => !!(CONFIG.supabaseUrl && CONFIG.supabaseKey);
   const clean = s => Array.from(String(s ?? "").replace(/[\p{C}\s]+/gu, " ").trim()).slice(0, 16).join("") || "Player";
   const load = () => window.RealtimeClient ? Promise.resolve() : new Promise((ok, no) => {
@@ -15,7 +25,7 @@ const NET = (() => {
 
   async function join(code, who, handlers) {
     leave(); const mine = ++run; room = code; name = clean(who); on = handlers;
-    await load(); if (mine !== run) return;
+    await Promise.all([load(), relay.known && !(relay.on && performance.now() - relay.at > 3600000) ? 0 : findRelay()]); if (mine !== run) return;
     client = new RealtimeClient(CONFIG.supabaseUrl.replace(/^http/, "ws").replace(/\/$/, "") + "/realtime/v1", { params: { apikey: CONFIG.supabaseKey } });
     const ch = channel = client.channel("room:" + code, { config: { broadcast: { self: false, ack: false } } });
     const hear = (event, use) => ch.on("broadcast", { event }, m => { const p = m.payload; if (ch === channel && p && typeof p.f === "string" && p.f !== me && (!p.t || p.t.includes(me))) use(p); });
@@ -57,8 +67,8 @@ const NET = (() => {
 
   // ---- direct lines. The player whose id sorts first makes the call, so both never call at once.
   function line(q) {
-    hangUp(q);
-    const pc = q.pc = new RTCPeerConnection({ iceServers: ICE });
+    hangUp(q); if (relay.on && !relay.servers) throw new Error("no relay yet");
+    const pc = q.pc = new RTCPeerConnection(relay.on ? { iceServers: relay.servers, iceTransportPolicy: "relay" } : { iceServers: ICE });
     const wire = c => {
       if (c.label === "fast") { q.fast = c; c.binaryType = "arraybuffer"; c.onmessage = m => take(q, m.data); }
       else { q.sure = c; c.onmessage = m => { try { event(q, JSON.parse(m.data)); } catch {} }; }
@@ -70,8 +80,9 @@ const NET = (() => {
   }
   // Send the whole description once, instead of a message for each address found: far fewer messages.
   const gathered = pc => pc.iceGatheringState === "complete" ? Promise.resolve() : new Promise(ok => { const t = setTimeout(ok, 1500); pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
-  async function describe(q, pc, d) { await pc.setLocalDescription(d); await gathered(pc); if (q.pc === pc) cast("sig", { t: [q.id], n: name, d: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } }); }
+  async function describe(q, pc, d) { await pc.setLocalDescription(d); await gathered(pc); if (q.pc === pc) cast("sig", { t: [q.id], n: name, d: { type: pc.localDescription.type, sdp: hide(pc.localDescription.sdp) } }); }
   async function call(q) {
+    if (relay.on && !relay.servers) { q.retry = performance.now() + 5000; return; }
     q.retry = performance.now() + 9000; q.tries++;
     try {
       const { pc, wire } = line(q);
@@ -115,7 +126,8 @@ const NET = (() => {
     lastRelay = now; cast("s", { t: far, b: btoa(String.fromCharCode(...new Uint8Array(buffer))) });
   }
   function tend() {
-    const now = performance.now();
+    const now = performance.now(), age = now - relay.at;
+    if (relay.on && (relay.servers ? age > 7200000 : true) && now - (relay.asked ?? -1e9) > 30000) { relay.asked = now; findRelay(); } // a fresh pass well before the old one ends
     for (const q of [...peers.values()]) {
       if (now - q.seen > SILENT) { drop(q.id); continue; }
       if (q.direct) { const v = new DataView(new ArrayBuffer(9)); v.setUint8(0, 2); v.setFloat64(1, now); q.fast.send(v.buffer); }
@@ -139,5 +151,5 @@ const NET = (() => {
     return fetch(CONFIG.supabaseUrl.replace(/\/$/, "") + "/rest/v1/rpc/log_round", { method: "POST", keepalive: true, headers: { apikey: CONFIG.supabaseKey, "content-type": "application/json" },
       body: JSON.stringify({ p_room: room, p_round: round, p_results: results }) }).then(r => r.ok, () => false);
   }
-  return { me, peers, MAX, available, clean, random, join, leave, state, direct, tell, tellAll, log, rename(n) { name = clean(n); greet(); }, get room() { return room; }, get live() { return !!channel && ready; }, get name() { return name; } };
+  return { relay, findRelay, me, peers, MAX, available, clean, random, join, leave, state, direct, tell, tellAll, log, rename(n) { name = clean(n); greet(); }, get room() { return room; }, get live() { return !!channel && ready; }, get name() { return name; } };
 })();

@@ -476,7 +476,7 @@ function board() {
 }
 function roomText() {
   const n = others.list.length + 1; $("room").textContent = online.on ? (n > 1 ? `${n} players in this arena. First to ${FIRST_TO} wins.` : "Nobody else is here yet. Practise until someone joins.")
-    : "Play joins whoever is online. Players there can see your internet address.";
+    : "Play joins whoever is online." + (NET.relay.on ? "" : " Players there can see your internet address.");
 }
 const nameField = $("name");
 try { nameField.value = localStorage.getItem("shooter-name") ?? ""; } catch {}
@@ -557,6 +557,7 @@ const r0 = T.rifle;
 const home = HOME({ sun, scene, camera, renderer, boxes, paint, body, legs, torso, arms, gun, head, flash, items: [
   { name: "Rifle", parts: RIFLE, state: () => `${rifle.ammo} of ${r0.magazine} rounds`, about: `${r0.bodyDamage} damage, ${r0.headDamage} to the head. ${r0.shotsPerSecond} shots a second. Reloads in ${r0.reloadTime} seconds.`, turn: -1.95, height: 1.1, zoom: 0.78 },
 ] });
+if (NET.available()) NET.findRelay().then(roomText);
 respawn(); resize(); updateTargets(0); warmUp(); home.enter();
 $("play").disabled = $("match").disabled = false; $("play").textContent = "Play"; showOnline();
 requestAnimationFrame(frame);

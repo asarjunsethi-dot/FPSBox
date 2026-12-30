@@ -4,7 +4,7 @@
   "buildCommand": "",
   "installCommand": "",
   "outputDirectory": "public",
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- public vercel.json",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- public api vercel.json",
   "headers": [
     { "source": "/js/(three|realtime).min.js", "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000" }] },
     { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }, { "key": "Referrer-Policy", "value": "no-referrer" }] }
