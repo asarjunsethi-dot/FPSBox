@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "start": "node tests/server.js",
-    "test": "node tests/online.js && node tests/online.js relay",
+    "test": "node tests/online.js && node tests/online.js relay && node tests/arenas.js && node tests/offline.js",
     "core": "cd core && blood check && blood test && blood build greybox.core_move --target wasm32-unknown --emit cdylib -o ../public/core.wasm"
   },
   "devDependencies": {"playwright": "*", "ws": "^8.18.0"}

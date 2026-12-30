@@ -77,14 +77,15 @@ const targets = CORE.targets.map((t, i) => {
 const player = Object.assign(CORE.player, { pos: CORE.link(V(), { x: "px", y: "py", z: "pz" }), vel: CORE.link(V(), { x: "vx", y: "vy", z: "vz" }), height: T.player.standHeight, grounded: true, stride: 0, facing: 0 });
 const look = Object.assign(CORE.look, { pitch: -0.05, side: 1, dist: T.camera.distance, shoulder: T.camera.shoulder, reach: T.camera.shoulder, fov: T.camera.fov, pivotY: T.camera.standPivot, speed: 1 });
 const rifle = Object.assign(CORE.rifle, { ammo: T.rifle.magazine, sinceShot: 9 });
-const score = { downs: 0, shots: 0, hits: 0 };
+const score = CORE.score;
 const input = { keys: new Set(), fire: false, aim: false, crouch: false };
 let playing = false;
 // Online: you decide what happened to you, everyone else reports theirs.
-const online = { on: false, health: 100, dead: 0, safe: 0, calm: 9, deaths: 0, downs: 0, round: 0, fresh: true, rest: 0, by: "", wait: 0, hits: new Map() };
-const foes = () => online.on ? others.list : targets;
+// Health, scores and rounds are counted in core/match.blood. Alone in an arena, you practise on the targets until someone comes.
+const online = Object.assign(CORE.online, { on: false, wait: 0, arena: 0, paused: 0, retry: 0, told: false }), versus = () => online.on && others.list.length > 0;
+const foes = () => versus() ? others.list : targets;
 
-function respawn(s = online.on ? openSpawn() : SPAWNS[0]) {
+function respawn(s = versus() ? openSpawn() : SPAWNS[0]) {
   player.pos.set(s.x, s.y, s.z); player.vel.set(0, 0, 0);
   player.grounded = true; player.stepLag = 0; player.facing = look.yaw = s.yaw; look.pitch = -0.05; look.settle = look.settleYaw = look.kick = look.kickYaw = look.turn = look.tilt = 0; look.x = s.x; look.z = s.z;
 }
@@ -95,7 +96,7 @@ const NO_KEYS = new Set();
 function move(dt) {
   const k = online.dead > 0 ? NO_KEYS : input.keys, on = (a, b) => k.has(a) || k.has(b) ? 1 : 0;
   CORE.set({ forward: on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown"), sideways: on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft"), want_sprint: on("ShiftLeft", "ShiftRight"),
-    want_crouch: input.crouch, want_aim: input.aim, want_fire: input.fire && online.dead <= 0, solid_targets: !online.on });
+    want_crouch: input.crouch, want_aim: input.aim, want_fire: input.fire && online.dead <= 0, solid_targets: !versus() });
   CORE.move(foes(), dt);
   if (player.pos.y < -20) respawn();
   camera.position.set(CORE.get("eye_x"), CORE.get("eye_y"), CORE.get("eye_z")); camera.rotation.set(look.pitch, look.yaw, 0);
@@ -121,7 +122,7 @@ function updateRifle(dt) {
 }
 function reload() { if (CORE.reload()) sound.reload(); }
 function showShot({ hit, end }) {
-  score.shots++;
+  CORE.match.fired();
   if (hit) {
     if (hit.target) damage(hit.target, hit.head); else leaveMark(hit);
     burst(hit.point, hit.normal, hit.target ? (hit.head ? 0xffd34d : 0xe8712f) : 0xf2efe6);
@@ -129,18 +130,18 @@ function showShot({ hit, end }) {
   body.rotation.y = player.facing = look.yaw; body.updateMatrixWorld(true);
   drawTracer(muzzle.getWorldPosition(tip), end);
   sound.shot(rifle.ammo);
-  if (online.on) { online.safe = 0; SHOT.setFloat32(1, end.x); SHOT.setFloat32(5, end.y); SHOT.setFloat32(9, end.z); SHOT.setUint8(13, hit ? 1 : 0); NET.direct(SHOT.buffer); }
+  if (versus()) { SHOT.setFloat32(1, end.x); SHOT.setFloat32(5, end.y); SHOT.setFloat32(9, end.z); SHOT.setUint8(13, hit ? 1 : 0); NET.direct(SHOT.buffer); }
 }
 const SHOT = new DataView(new ArrayBuffer(14)); SHOT.setUint8(0, 4);
 function damage(t, isHead) {
-  if (online.on) { // tell the player who was hit; they answer if it put them down
-    if (online.rest > 0) return;
-    score.hits++; t.flash = 0.08; marker.life = 0.16; marker.kind = isHead ? "head" : "body"; sound.hit(isHead, false);
+  if (versus()) { // tell the player who was hit; they answer if it put them down
+    if (!CORE.match.landed()) return;
+    t.flash = 0.08; marker.life = 0.16; marker.kind = isHead ? "head" : "body"; sound.hit(isHead, false);
     NET.tell(t.peer, { k: "hit", h: isHead ? 1 : 0, r: online.round }); return;
   }
-  score.hits++; t.flash = 0.08; t.flinch = isHead ? 0.22 : 0.12; t.health -= isHead ? T.rifle.headDamage : T.rifle.bodyDamage;
+  t.flash = 0.08; t.flinch = isHead ? 0.22 : 0.12; t.health = CORE.practiceHit(t.health, isHead);
   const down = t.health <= 0;
-  if (down) { t.dead = T.target.respawnTime; score.downs++; }
+  if (down) { t.dead = T.target.respawnTime; }
   marker.life = down ? 0.35 : 0.16; marker.kind = down ? "down" : isHead ? "head" : "body";
   sound.hit(isHead, down);
 }
@@ -195,8 +196,8 @@ function updateSparks(dt) {
 }
 
 function updateTargets(dt) {
-  if (targetMesh.visible === online.on) targetMesh.visible = !online.on;
-  if (online.on) return;
+  if (targetMesh.visible === versus()) targetMesh.visible = !versus();
+  if (versus()) return;
   pose.scale.setScalar(1);
   for (const t of targets) {
     if (t.dead) {
@@ -292,8 +293,8 @@ const spot = V();
 function drawHud(dt) {
   const loading = rifle.reload > 0;
   put("ammo", loading ? "Reloading" : String(rifle.ammo)); put("mag", loading ? "" : "/ " + T.rifle.magazine);
-  if (online.on) { put("health", String(Math.ceil(online.health))); flag("life", "low", online.health <= 35); flag("hurt", "on", online.dead > 0 || online.calm < 0.25); }
-  put("downs", String(online.on ? online.downs : score.downs)); put("acc", score.shots ? Math.round(100 * score.hits / score.shots) + "%" : "0%");
+  if (versus()) { put("health", String(Math.ceil(online.health))); flag("life", "low", online.health <= 35); flag("hurt", "on", online.dead > 0 || online.calm < 0.25); }
+  put("downs", String(versus() ? online.downs : score.downs)); put("acc", score.shots ? Math.round(100 * score.hits / score.shots) + "%" : "0%");
   flag("gun", "low", !loading && rifle.ammo <= 6);
   const px = Math.tan(CORE.spread()) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2, gap = clamp(px, 3, 90).toFixed(1) + "px";
   if (changed("gap", gap)) ui.cross.style.setProperty("--gap", gap);
@@ -322,8 +323,9 @@ function setPlaying(on) {
   playing = on; letGo();
   $("menu").hidden = on; $("hud").hidden = !on;
   if (on) home.leave(); else home.enter();
-  if (online.on) { if (on) { online.dead = 0; online.health = 100; online.safe = 2; respawn(); } sendState(); }
-  if (!on) { $("play").textContent = NET.room ? "Back to the round" : "Resume"; match.on = false; say(""); tellRate(); }
+  online.paused = performance.now(); if (on && !online.on && $("note").textContent) { say($("note").textContent, 5); online.told = true; }
+  if (versus()) { if (on) { CORE.match.resume(); respawn(); } } if (online.on) sendState();
+  if (!on) { $("play").textContent = versus() ? "Back to the match" : "Resume"; match.on = false; say(""); tellRate(); }
 }
 // How fast the last run was drawn: a slow computer makes the view trail the mouse whatever the settings are.
 const rate = { frames: 0, time: 0 };
@@ -348,7 +350,7 @@ function begin(matching) {
   if (!raw.checked) return plain();
   try { const q = $("view").requestPointerLock({ unadjustedMovement: true }); q?.catch?.(e => e?.name === "NotSupportedError" ? plain() : lockFailed()); } catch { plain(); }
 }
-$("play").addEventListener("click", () => { if (invited && !online.on) goOnline(invited); begin(false); });
+$("play").addEventListener("click", () => { goOnline(); begin(false); });
 $("match").addEventListener("click", () => begin(true));
 document.addEventListener("pointerlockchange", () => {
   const on = document.pointerLockElement === $("view"); if (on) everLocked = true; setPlaying(on);
@@ -376,7 +378,7 @@ document.addEventListener("keydown", e => {
   if (e.code === "KeyQ") look.side *= -1;
   if (e.code === "KeyR") reload();
   if (e.code === "KeyM") { hear.checked = !hear.checked; setSound(); say(hear.checked ? "Sound on" : "Sound off", 1.5); }
-  if (e.code === "KeyT" && !online.on) respawn();
+  if (e.code === "KeyT" && !versus()) respawn();
 });
 document.addEventListener("keyup", e => input.keys.delete(e.code));
 addEventListener("blur", () => { if (freeMouse && playing) setPlaying(false); else letGo(); });
@@ -414,7 +416,7 @@ function endMatch() {
 }
 
 // ---------------------------------------------------------------- online play
-const FIRST_TO = 15, SEND = 1 / 30;
+const FIRST_TO = T.versus.firstTo, ARENAS = 30, SEND = 1 / 30;
 const SPAWNS = [[0, 25, 0], [-26, 22, -0.6], [26, 24, 0.6], [-27, -4, -1.57], [27, 2, 1.57], [-24, -26, -2.4], [25, -27, 2.4], [0, -28, 3.14], [13, -27, 3.14]].map(([x, z, yaw]) => ({ x, y: 0, z, yaw }));
 function openSpawn() { // the spot furthest from everybody else
   let best = SPAWNS[0], most = -1;
@@ -427,33 +429,28 @@ function openSpawn() { // the spot furthest from everybody else
 const sendState = () => { if (online.on) NET.state(others.pack({ away: !playing, dead: online.dead > 0, crouched: player.crouched, aiming: input.aim, grounded: player.grounded, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: look.yaw, pitch: look.pitch, health: online.health, downs: online.downs, deaths: online.deaths, round: online.round })); };
 const nameOf = id => id === NET.me ? "You" : others.find(id)?.peer.name ?? "Someone";
 function hurt(from, isHead) {
-  const o = online; if (!playing || o.dead > 0 || o.safe > 0 || o.rest > 0) return;
-  // nobody can hit faster than the rifle fires
-  const now = performance.now(), old = (o.hits.get(from) ?? []).filter(t => now - t < 1000); if (old.length > T.rifle.shotsPerSecond + 2) return; old.push(now); o.hits.set(from, old);
-  o.health -= isHead ? T.rifle.headDamage : T.rifle.bodyDamage; o.calm = 0; sound.hurt();
-  if (o.health > 0) return;
-  o.health = 0; o.dead = 3; o.deaths++; player.jumpWait = 0; sound.fall(); say(`${nameOf(from)} put you down`, 2.8);
+  const o = others.find(from), now = playing && o ? CORE.match.hurt(o.slot, isHead) : 0; if (!now) return;
+  sound.hurt(); if (now < 2) return;
+  player.jumpWait = 0; sound.fall(); say(`${nameOf(from)} put you down`, 2.8);
   NET.tellAll({ k: "down", by: from, h: isHead ? 1 : 0 }); sendState();
 }
 function onEvent(peer, e) {
   if (e.k === "hit") { if (e.r === online.round) hurt(peer.id, !!e.h); }
   else if (e.k === "down") {
     if (e.by !== NET.me) return say(`${nameOf(e.by)} put ${peer.name} down`, 2);
-    if (online.rest > 0) return;
-    online.downs++; marker.life = 0.35; marker.kind = "down"; sound.hit(!!e.h, true); say(`You put ${peer.name} down`, 2);
-    if (online.downs >= FIRST_TO) {
-      const results = [{ downs: online.downs, deaths: online.deaths }, ...others.list.map(o => ({ downs: Math.min(o.downs, FIRST_TO - 1), deaths: o.deaths }))].map((p, i) => ({ name: "Player " + (i + 1), ...p })); // the log is public, so names stay out;
+    const now = CORE.match.scored(); if (!now) return;
+    marker.life = 0.35; marker.kind = "down"; sound.hit(!!e.h, true); say(`You put ${peer.name} down`, 2);
+    if (now === 2) {
+      const results = [{ downs: online.downs, deaths: online.deaths }, ...others.list.map(o => ({ downs: Math.min(o.downs, FIRST_TO - 1), deaths: o.deaths }))].map((p, i) => ({ name: "Player " + (i + 1), ...p })); // the log is public, so names stay out
       NET.tellAll({ k: "win", r: online.round }); NET.log(online.round, results); finish("You win the round");
     }
-  } else if (e.k === "win" && e.r === online.round && online.rest <= 0) finish(`${peer.name} wins the round`);
+  } else if (e.k === "win" && CORE.match.lost(Number(e.r))) finish(`${peer.name} wins the round`);
   board(true);
 }
-function finish(text) { online.rest = 5; say(text + ". Next one starts in 5 seconds.", 4.8); }
-function newRound(n) { Object.assign(online, { round: n & 255, rest: 0, downs: 0, deaths: 0, health: 100, dead: 0, safe: 2 }); rifle.ammo = T.rifle.magazine; rifle.reload = 0; if (playing) respawn(); board(true); }
+function finish(text) { say(text + `. Next one starts in ${T.versus.restTime} seconds.`, 4.8); }
+function freshStart() { rifle.ammo = T.rifle.magazine; rifle.reload = 0; body.rotation.x = 0; if (playing) respawn(); board(true); }
 function onState(peer, v) {
-  others.state(peer, v); const o = others.find(peer.id); if (!o || o.round === online.round) { online.fresh = false; return; }
-  const ahead = (o.round - online.round) & 255;
-  if (online.fresh || (ahead < 128 && online.rest <= 0)) { online.fresh = false; newRound(o.round); }
+  others.state(peer, v); const o = others.find(peer.id); if (o && CORE.match.follow(o.round)) freshStart();
 }
 const tipOf = new THREE.Vector3(), flat = V(0, 1, 0);
 function onShot(peer, v) {
@@ -464,57 +461,52 @@ function onShot(peer, v) {
   sound.shot(30, 0.8 / (1 + Math.hypot(o.x - player.pos.x, o.z - player.pos.z) / 9));
 }
 function updateOnline(dt) {
-  const o = online; o.safe -= dt; o.calm += dt;
-  if (o.rest > 0 && (o.rest -= dt) <= 0) newRound(o.round + 1);
-  if (playing) {
-    if (o.dead > 0) { if ((o.dead -= dt) <= 0) { o.dead = 0; o.health = 100; o.safe = 1.5; rifle.ammo = T.rifle.magazine; rifle.reload = 0; body.rotation.x = 0; respawn(); } }
-    else if (o.calm > 5 && o.health < 100) o.health = Math.min(100, o.health + 20 * dt);
-  }
+  const o = online; if (CORE.match.live(playing, dt)) freshStart();
   others.update(dt);
   if (playing && (o.wait -= dt) <= 0) { o.wait = o.wait < -SEND ? SEND : o.wait + SEND; sendState(); }
 }
 // The list of players, top right. Names come from other people, so they only ever go in as text.
 let boardText = "";
 function board() {
-  if (!online.on) return;
+  if (!versus()) { boardText = ""; return roomText(); }
   const rows = [{ name: NET.name + " (you)", downs: online.downs, ping: "" }, ...others.list.map(o => ({ name: o.peer.name, downs: o.downs, ping: o.peer.ping ? Math.round(o.peer.ping) + " ms" : "", color: "#" + o.p.shirt.color.getHexString() }))].sort((a, b) => b.downs - a.downs);
   const now = JSON.stringify(rows); if (now === boardText) return; boardText = now;
   $("board").replaceChildren(...rows.flatMap(r => [r.name, r.downs, r.ping].map((t, i) => { const c = document.createElement("span"); c.textContent = t; if (!i && r.color) c.style.borderColor = r.color; return c; })));
   roomText();
 }
 function roomText() {
-  const n = others.list.length + 1; $("room").textContent = online.on ? `${n} ${n === 1 ? "player" : "players"} here. ${n === 1 ? "Send the link to a friend." : `First to ${FIRST_TO} wins.`}` : "";
+  const n = others.list.length + 1; $("room").textContent = online.on ? (n > 1 ? `${n} players in this arena. First to ${FIRST_TO} wins.` : "Nobody else is here yet. Practise until someone joins.")
+    : "Play joins whoever is online. Players there can see your internet address.";
 }
-let invited = NET.available() ? (/^[a-z0-9]{4,12}$/.exec(new URLSearchParams(location.search).get("room")?.toLowerCase() ?? "")?.[0] ?? "") : "";
 const nameField = $("name");
 try { nameField.value = localStorage.getItem("shooter-name") ?? ""; } catch {}
 nameField.addEventListener("change", () => { nameField.value = nameField.value.trim() && NET.clean(nameField.value); try { localStorage.setItem("shooter-name", nameField.value); } catch {} if (online.on) { NET.rename(nameField.value); board(); } });
 function showOnline() {
-  $("friends").hidden = !NET.available(); $("make").hidden = online.on || !!invited; $("share").hidden = !online.on;
-  $("life").hidden = $("board").hidden = !online.on; $("accbox").hidden = online.on; $("what").textContent = online.on ? "Players down" : "Targets down";
-  if (!$("play").disabled && !playing) $("play").textContent = online.on ? "Play" : invited ? "Join the room" : "Play"; roomText();
+  const v = versus(); $("friends").hidden = !NET.available(); $("life").hidden = $("board").hidden = !v; $("accbox").hidden = v; $("what").textContent = v ? "Players down" : "Targets down"; board();
 }
-async function goOnline(code) {
-  if (online.on) return; $("make").disabled = true; $("room").textContent = "Connecting";
-  Object.assign(online, { on: true, health: 100, dead: 0, safe: 2, deaths: 0, downs: 0, round: 0, fresh: true, rest: 0 }); online.hits.clear();
-  const url = new URL(location.href); url.searchParams.set("room", code); history.replaceState(null, "", url);
-  showOnline(); $("room").textContent = "Connecting";
-  try {
-    await NET.join(code, nameField.value, { joined: p => { others.add(p); board(); sendState(); }, left: p => { others.remove(p); online.hits.delete(p.id); if (online.on) say(p.name + " left", 2); board(); }, state: onState, shot: onShot, event: onEvent, tick: () => { board(); if (!playing) sendState(); }, failed: offline });
-    if (online.on) { invited = code; board(); roomText(); }
-  } catch (e) { offline(e.message); }
-  $("make").disabled = false;
+// Arenas fill up in order, so people meet instead of each waiting alone. A full one sends you on to the next.
+async function goOnline(arena = 1) {
+  if (!NET.available() || online.on) return;
+  online.on = true; online.arena = arena; online.paused = performance.now(); clearTimeout(online.retry); CORE.match.enter(1);
+  const met = p => {
+    others.add(p); if (others.list.length === 1) { CORE.match.resume(); freshStart(); showOnline(); }
+    if (playing) say(p.name + " is here", 2); board(); sendState();
+  };
+  const left = p => {
+    others.remove(p); if (!online.on) return;
+    if (playing) say(others.list.length ? p.name + " left" : p.name + " left. Practise until someone joins.", 3);
+    if (!others.list.length) { CORE.match.enter(0); body.rotation.x = 0; showOnline(); if (!playing) redraw = true; } board();
+  };
+  const tick = () => { board(); if (!playing) { sendState(); if (performance.now() - online.paused > T.versus.idleLimit * 1000) offline("You were away for a while, so your place went to someone else. Press Play to join again."); } };
+  const full = () => { online.on = false; if (arena < ARENAS) goOnline(arena + 1); else offline("Every arena is full. Practise for now."); };
+  try { await NET.join("arena" + arena, nameField.value, { joined: met, left, state: onState, shot: onShot, event: onEvent, tick, full, failed: offline }); if (online.on) online.told = false; roomText(); }
+  catch (e) { offline("Could not reach other players. Practise for now."); }
 }
 function offline(why = "") {
-  NET.leave(); online.on = false; online.dead = 0; invited = ""; boardText = ""; const url = new URL(location.href); url.searchParams.delete("room"); history.replaceState(null, "", url);
-  if (playing) { respawn(); if (why) say(why, 5); } $("note").textContent = why; showOnline(); $("make").disabled = false; redraw = true;
+  online.on = false; NET.leave(); online.dead = 0; body.rotation.x = 0; showOnline(); redraw = true;
+  if (!playing) $("note").textContent = why; else if (!online.told) say(why, 5);
+  online.told = playing; clearTimeout(online.retry); online.retry = setTimeout(() => { if (playing) goOnline(); }, 15000); // keep trying, without repeating the message
 }
-$("make").addEventListener("click", () => goOnline(NET.random(6)));
-$("leave").addEventListener("click", () => offline());
-$("copy").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(location.href); $("copy").textContent = "Copied"; } catch { $("note").textContent = "Copy this link: " + location.href; }
-  setTimeout(() => $("copy").textContent = "Copy link", 2000);
-});
 
 let redraw = true; // a paused game draws once, then rests
 // Resolution drops a level when frames run slow, and comes back when there is room.
@@ -568,5 +560,5 @@ const home = HOME({ sun, scene, camera, renderer, boxes, paint, body, legs, tors
 respawn(); resize(); updateTargets(0); warmUp(); home.enter();
 $("play").disabled = $("match").disabled = false; $("play").textContent = "Play"; showOnline();
 requestAnimationFrame(frame);
-window.game = { player, look, rifle, score, targets, input, update, respawn, renderer, setPlaying, quality, trace, lookBy, camera, home, body, online, others, SPAWNS }; // handle for testing in the console
+window.game = { player, look, rifle, score, targets, input, update, respawn, renderer, setPlaying, quality, trace, lookBy, camera, home, body, online, others, SPAWNS, goOnline, versus, foes }; // handle for testing in the console
 }).catch(e => setTimeout(() => { throw e; }));

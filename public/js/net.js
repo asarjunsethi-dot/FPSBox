@@ -1,11 +1,11 @@
-// Online play. Supabase introduces the players in a room to each other, then the browsers talk directly,
+// Online play. Supabase introduces the players in an arena to each other, then the browsers talk directly,
 // which is the shortest path there is. Anyone who cannot be reached directly is served through Supabase instead, at a lower rate.
 const NET = (() => {
   const ICE = [{ urls: "stun:stun.l.google.com:19302" }], MAX = 6, SILENT = 12000; // someone silent this long has left; if they speak again they are met anew
   const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no letters that look like digits
   const random = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => ALPHABET[b % ALPHABET.length]).join("");
   const me = random(10), peers = new Map(), text = new TextDecoder();
-  let client = null, channel = null, room = "", name = "", on = {}, ready = false, timer = 0, lastRelay = 0, run = 0;
+  let client = null, channel = null, room = "", name = "", on = {}, ready = false, timer = 0, lastRelay = 0, run = 0, since = 0;
 
   const available = () => !!(CONFIG.supabaseUrl && CONFIG.supabaseKey);
   const clean = s => Array.from(String(s ?? "").replace(/[\p{C}\s]+/gu, " ").trim()).slice(0, 16).join("") || "Player";
@@ -20,16 +20,17 @@ const NET = (() => {
     const ch = channel = client.channel("room:" + code, { config: { broadcast: { self: false, ack: false } } });
     const hear = (event, use) => ch.on("broadcast", { event }, m => { const p = m.payload; if (ch === channel && p && typeof p.f === "string" && p.f !== me && (!p.t || p.t.includes(me))) use(p); });
     hear("hi", p => { const q = meet(p.f, p.n); if (q && !p.t) greet(p.f); });
-    hear("full", () => { if (!peers.size) { leave(); handlers.failed("That room is full. Six players is the limit."); } });
+    hear("full", () => { if (performance.now() - since < 5000) { leave(); handlers.full(); } }); // came last: try the next arena
     hear("bye", p => drop(p.f));
     hear("sig", p => { const q = meet(p.f, p.n); if (q) signal(q, p.d).catch(() => {}); });
     hear("s", p => { const q = peers.get(p.f); if (!q) return greet(p.f); if (!q.direct && typeof p.b === "string") take(q, Uint8Array.from(atob(p.b), c => c.charCodeAt(0)).buffer); });
     hear("e", p => { const q = peers.get(p.f); if (q) event(q, p.e); });
     await new Promise((ok, no) => {
+      setTimeout(no, 10000, new Error("Could not reach the online service.")); // the library keeps trying in silence
       ch.subscribe((state, err) => {
         if (ch !== channel) return;
         ready = state === "SUBSCRIBED";
-        if (ready) { greet(); ok(); }
+        if (ready) { since = performance.now(); greet(); ok(); }
         else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") no(new Error("Could not reach the online service. " + (err?.message || "")));
       });
     }).catch(e => { if (ch === channel) leave(); throw e; });

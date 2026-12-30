@@ -1,0 +1,248 @@
+/// A match: health, scoring and rounds. Each player keeps their own, and decides when they are down.
+namespace greybox
+
+@derive(std.Json, Copy)
+pub struct MatchTuning {
+    pub first_to: f64 = 15.0
+    pub health: f64 = 100.0
+    /// Seconds lying down, and between rounds.
+    pub down_time: f64 = 3.0
+    pub rest_time: f64 = 5.0
+    /// Seconds nobody can hurt you: at the start, and after getting up.
+    pub start_safe: f64 = 2.0
+    pub return_safe: f64 = 1.5
+    /// Health comes back after a quiet spell.
+    pub heal_delay: f64 = 5.0
+    pub heal_rate: f64 = 20.0
+    /// Hits believed from one player at once. More come in only as fast as the rifle fires.
+    pub burst: f64 = 6.0
+    /// Seconds paused before you lose your place.
+    pub idle_limit: f64 = 60.0
+}
+
+/// All numbers, like State. Yes and no are 1 and 0.
+@repr(C) @derive(Copy, std.Json)
+pub struct Match {
+    pub health: f64
+    pub dead: f64
+    pub safe: f64
+    pub calm: f64
+    pub downs: f64
+    pub deaths: f64
+    pub round: f64
+    pub fresh: f64
+    pub rest: f64
+    // practice, when nobody else is there
+    pub shots: f64
+    pub hits: f64
+    pub targets_down: f64
+}
+
+fn damage_of(head: bool) -> f64 {
+    let r = RifleTuning {}
+    if head { r.head_damage } else { r.body_damage }
+}
+
+/// Whole, upright and safe for a moment.
+fn stand_up(mut m: Match, safe: f64) {
+    m.health = MatchTuning {}.health
+    m.dead = 0.0
+    m.safe = safe
+}
+
+fn start_round(mut m: Match, round: f64) {
+    m.round = std.f64.rem_euclid(round, 256.0)
+    m.rest = 0.0
+    m.downs = 0.0
+    m.deaths = 0.0
+    stand_up(mut m, MatchTuning {}.start_safe)
+}
+
+/// `trust` holds how many more hits to believe from each rival.
+fn live(mut m: Match, mut trust: [f64], playing: bool, dt: f64) -> u32 {
+    let t = MatchTuning {}
+    m.safe -= dt
+    m.calm += dt
+    for i in 0..trust.len() { trust[i] = std.f64.min(t.burst, trust[i] + RifleTuning {}.shots_per_second * 1.1 * dt) }
+    if m.rest > 0.0 {
+        m.rest -= dt
+        if m.rest <= 0.0 {
+            start_round(mut m, m.round + 1.0)
+            return 1
+        }
+    }
+    if !playing { return 0 }
+    if m.dead > 0.0 {
+        m.dead -= dt
+        if m.dead <= 0.0 {
+            stand_up(mut m, t.return_safe)
+            return 2
+        }
+    } else if m.calm > t.heal_delay {
+        m.health = std.f64.min(t.health, m.health + t.heal_rate * dt)
+    }
+    0
+}
+
+fn take_hit(mut m: Match, mut trust: [f64], rival: u64, head: bool) -> u32 {
+    if m.dead > 0.0 || m.safe > 0.0 || m.rest > 0.0 { return 0 }
+    if rival >= trust.len() || trust[rival] < 1.0 { return 0 }
+    trust[rival] -= 1.0
+    m.health -= damage_of(head)
+    m.calm = 0.0
+    if m.health > 0.0 { return 1 }
+    m.health = 0.0
+    m.dead = MatchTuning {}.down_time
+    m.deaths += 1.0
+    2
+}
+
+fn win_down(mut m: Match) -> u32 {
+    if m.rest > 0.0 { return 0 }
+    m.downs += 1.0
+    let t = MatchTuning {}
+    if m.downs < t.first_to { return 1 }
+    m.rest = t.rest_time
+    2
+}
+
+/// Follow the others: a newcomer takes their round, and nobody goes back to an older one.
+fn follow_round(mut m: Match, theirs: f64) -> bool {
+    let fresh = yes(m.fresh)
+    if theirs == m.round {
+        m.fresh = 0.0
+        return false
+    }
+    let ahead = std.f64.rem_euclid(theirs - m.round, 256.0)
+    if !(fresh || (ahead < 128.0 && m.rest <= 0.0)) { return false }
+    m.fresh = 0.0
+    start_round(mut m, theirs)
+    true
+}
+
+// ---- what the browser calls
+
+/// One frame. Answers 1 when a new round starts, 2 when you get up again.
+@export("core_match_live")
+@budget(max_heap_allocs: 0)
+pub fn core_match_live(mut m: Match, mut trust: [f64], playing: u32, dt: f64) -> u32 { live(mut m, mut trust, playing != 0, dt) }
+
+/// You came in, or nobody else is left: nothing is owed to an old round.
+@export("core_match_enter")
+pub fn core_match_enter(mut m: Match, newcomer: u32) {
+    start_round(mut m, if newcomer != 0 { 0.0 } else { m.round })
+    m.calm = 9.0
+    if newcomer != 0 { m.fresh = 1.0 }
+}
+
+/// Back from a pause.
+@export("core_match_resume")
+pub fn core_match_resume(mut m: Match) { stand_up(mut m, MatchTuning {}.start_safe) }
+
+/// A rival says they hit you. Answers 0 not believed, 1 hurt, 2 down.
+@export("core_match_hurt")
+pub fn core_match_hurt(mut m: Match, mut trust: [f64], rival: u32, head: u32) -> u32 { take_hit(mut m, mut trust, rival.to_u64(), head != 0) }
+
+/// A rival says you put them down. Answers 0 too late, 1 counted, 2 you win.
+@export("core_match_scored")
+pub fn core_match_scored(mut m: Match) -> u32 { win_down(mut m) }
+
+/// A rival says they won this round. Answers 1 if that ends it.
+@export("core_match_lost")
+pub fn core_match_lost(mut m: Match, round: f64) -> u32 {
+    if round != m.round || m.rest > 0.0 { return 0 }
+    m.rest = MatchTuning {}.rest_time
+    1
+}
+
+/// A rival's round number. Answers 1 if you moved on to it.
+@export("core_match_follow")
+pub fn core_match_follow(mut m: Match, theirs: f64) -> u32 { if follow_round(mut m, theirs) { 1 } else { 0 } }
+
+/// You fired: that ends your own safety.
+@export("core_match_fired")
+pub fn core_match_fired(mut m: Match) {
+    m.shots += 1.0
+    m.safe = 0.0
+}
+
+/// Your shot landed on a rival. They work out the damage. Answers 0 between rounds.
+@export("core_match_landed")
+pub fn core_match_landed(mut m: Match) -> u32 {
+    if m.rest > 0.0 { return 0 }
+    m.hits += 1.0
+    1
+}
+
+/// Your shot landed on a practice target. Answers the health it has left.
+@export("core_practice_hit")
+pub fn core_practice_hit(mut m: Match, health: f64, head: u32) -> f64 {
+    let left = std.f64.max(0.0, health - damage_of(head != 0))
+    m.hits += 1.0
+    if left == 0.0 { m.targets_down += 1.0 }
+    left
+}
+
+fn ready_match() -> Match {
+    Match {
+        health: 100.0, dead: 0.0, safe: 0.0, calm: 0.0, downs: 0.0, deaths: 0.0, round: 0.0, fresh: 0.0, rest: 0.0,
+        shots: 0.0, hits: 0.0, targets_down: 0.0,
+    }
+}
+
+test "four body hits put you down, and you get up after three seconds" {
+    let m = ready_match()
+    let trust: Vec<f64> = [6.0, 6.0]
+    for _i in 0..3 { assert take_hit(mut m, mut trust, 0, false) == 1 }
+    assert take_hit(mut m, mut trust, 0, false) == 2
+    assert m.deaths == 1.0 && m.health == 0.0
+    assert take_hit(mut m, mut trust, 1, true) == 0
+    let up: u32 = 0
+    for _i in 0..181 { up = std.num.max(up, live(mut m, mut trust, true, 1.0 / 60.0)) }
+    assert up == 2 && m.health == 100.0 && m.safe > 0.0
+}
+
+test "nobody is believed faster than the rifle fires" {
+    let m = ready_match()
+    let trust: Vec<f64> = [6.0, 6.0]
+    let believed: u64 = 0
+    for _i in 0..60 {
+        for _k in 0..5 {
+            m.health = 100.0
+            if take_hit(mut m, mut trust, 0, false) == 1 { believed += 1 }
+        }
+        live(mut m, mut trust, true, 1.0 / 60.0)
+    }
+    assert believed >= 15 && believed <= 17
+}
+
+test "health comes back after a quiet spell" {
+    let m = ready_match()
+    let trust: Vec<f64> = [6.0, 6.0]
+    assert take_hit(mut m, mut trust, 0, true) == 1
+    for _i in 0..290 { live(mut m, mut trust, true, 1.0 / 60.0) }
+    assert m.health == 40.0
+    for _i in 0..250 { live(mut m, mut trust, true, 1.0 / 60.0) }
+    assert m.health == 100.0
+}
+
+test "fifteen wins the round, late downs do not count, and the next round starts clean" {
+    let m = ready_match()
+    let trust: Vec<f64> = [6.0, 6.0]
+    for _i in 0..14 { assert win_down(mut m) == 1 }
+    assert win_down(mut m) == 2
+    assert win_down(mut m) == 0
+    let started: u32 = 0
+    for _i in 0..302 { started = std.num.max(started, live(mut m, mut trust, true, 1.0 / 60.0)) }
+    assert started == 1 && m.round == 1.0 && m.downs == 0.0
+}
+
+test "newcomers take the round being played, and round 255 is followed by 0" {
+    let m = ready_match()
+    m.fresh = 1.0
+    m.round = 9.0
+    assert follow_round(mut m, 4.0) && m.round == 4.0
+    assert !follow_round(mut m, 3.0) && m.round == 4.0
+    m.round = 255.0
+    assert follow_round(mut m, 0.0) && m.round == 0.0
+}

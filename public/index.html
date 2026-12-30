@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Greybox shooter</title>
-<meta name="claude:search" content="A third person shooter prototype played in the browser with keyboard and mouse. The player runs, jumps, crouches and fires a rifle at orange practice targets around a grey box arena with a two level building, a tower, ramps, stairs, containers and cover. The home screen shows the character on a round stand, which can be dragged to spin, beside a glass pane with its weapon and the Play button. Friends can join the same arena through a link where online play is set up, with settings behind an icon. Also called a greybox, blockout or TPS test level.">
+<meta name="claude:search" content="A third person shooter prototype played in the browser with keyboard and mouse. The player runs, jumps, crouches and fires a rifle at orange practice targets around a grey box arena with a two level building, a tower, ramps, stairs, containers and cover. The home screen shows the character on a round stand, which can be dragged to spin, beside a glass pane with its weapon and the Play button. Where online play is set up, Play joins an arena with whoever is online. Settings are behind an icon. Also called a greybox, blockout or TPS test level.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Saira:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light;--ink:#1b1c1e;--paper:#eceded;--hit:#d9622b}
@@ -82,8 +82,6 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;margin:0}d
     <div id="kit"></div>
     <div id="friends" hidden>
       <input id="name" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="nickname" spellcheck="false">
-      <button id="make" class="line">Play with friends</button>
-      <div id="share" class="pair" hidden><button id="copy" class="line">Copy link</button><button id="leave" class="line">Leave room</button></div>
       <p id="room" role="status"></p>
     </div>
     <p id="touch">Playing needs a keyboard and mouse.</p>

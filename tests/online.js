@@ -12,13 +12,13 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
     await p.goto(url); await p.waitForFunction(() => window.game); await p.evaluate(() => game.quality.locked = true); await p.fill("#name", name); await p.press("#name", "Tab"); return p;
   };
   const a = await open("Ada", s.url, relay ? undefined : { width: 1280, height: 720 });
-  await a.click("#make"); await a.waitForFunction(() => /1 player here/.test(document.getElementById("room").textContent));
-  const link = a.url(); check("room link", /room=[a-z0-9]{6}$/.test(link), link);
-  if (!relay) { await a.waitForTimeout(400); await a.screenshot({ path: shots + "/online-room.png" }); }
-  const b = await open("<b>Bob</b>", link, relay ? undefined : { width: 960, height: 540 }); check("invited button", await b.textContent("#play") === "Join the room");
-  await b.click("#play"); await a.click("#play");
+  check("home says what Play does", /whoever is online/.test(await a.textContent("#room")));
+  await a.click("#play"); await a.waitForFunction(() => NET.live); check("alone: practice targets", await a.evaluate(() => game.online.on && !game.versus() && game.foes().length === 12));
+  const b = await open("<b>Bob</b>", s.url, relay ? undefined : { width: 960, height: 540 });
+  await b.click("#play");
   const both = [a, b];
   for (const p of both) await p.waitForFunction(() => game.others.list.length === 1 && !game.others.list[0].away && game.others.list[0].samples.length, null, { timeout: 20000 });
+  check("they meet without a link", !/room/.test(a.url()) && await a.evaluate(() => game.versus()));
   if (!relay) for (const p of both) await p.waitForFunction(() => [...NET.peers.values()].every(q => q.direct), null, { timeout: 15000 });
   check(relay ? "relayed" : "direct line", (await a.evaluate(() => [...NET.peers.values()][0].direct)) === !relay);
   await a.waitForTimeout(relay ? 6000 : 2500);
@@ -51,7 +51,7 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   await b.evaluate(() => game.setPlaying(true)); await a.waitForFunction(() => !game.others.list[0].away);
 
   // a third player joins late, and the round ends
-  const c = await open("Cy", link); await c.click("#play"); await a.waitForFunction(() => game.others.list.length === 2); await c.waitForFunction(() => game.others.list.length === 2, null, { timeout: 20000 });
+  const c = await open("Cy", s.url); await c.click("#play"); await a.waitForFunction(() => game.others.list.length === 2); await c.waitForFunction(() => game.others.list.length === 2, null, { timeout: 20000 });
   await c.waitForTimeout(2500); check("late player sees the score", await c.evaluate(() => game.others.list.some(o => o.peer.name === "Ada" && o.downs === 1)));
   await a.evaluate(() => { game.online.downs = 14; }); await b.evaluate(() => NET.tellAll({ k: "down", by: [...NET.peers.values()].find(p => p.name === "Ada").id, h: 0 }));
   await c.waitForFunction(() => game.online.rest > 0, null, { timeout: 8000 }); check("everyone hears who won", (await c.textContent("#tip")).includes("Ada wins"));
@@ -61,7 +61,8 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
     await a.waitForFunction(() => [...NET.peers.values()].every(q => q.direct)); await c.waitForFunction(() => [...NET.peers.values()].every(q => q.direct)); const m = s.stats.messages; await a.waitForTimeout(4000); check("server is quiet during play", s.stats.messages - m < 5, (s.stats.messages - m) + " messages in 4 seconds");
   } else { const m = s.stats.messages; await a.waitForTimeout(4000); check("relay stays under the free limit", (s.stats.messages - m) / 4 < 100, ((s.stats.messages - m) / 4).toFixed(0) + " messages a second"); }
   await c.close({ runBeforeUnload: true }); await a.waitForFunction(() => game.others.list.length === 1, null, { timeout: 25000 }); check("leaving is noticed", true);
-  await a.evaluate(() => { document.exitPointerLock(); game.setPlaying(false); }); await a.waitForTimeout(300); await a.click("#leave"); check("back to single player", await a.evaluate(() => !game.online.on && !/room=/.test(location.href) && !document.getElementById("make").hidden));
-  await b.waitForFunction(() => game.others.list.length === 0, null, { timeout: 5000 });
+  await a.evaluate(() => { document.exitPointerLock(); game.setPlaying(false); }); await a.waitForTimeout(400); if (!relay) await a.screenshot({ path: shots + "/online-room.png" });
+  await a.evaluate(() => { game.online.paused = performance.now() - 61000; }); await a.waitForFunction(() => !game.online.on, null, { timeout: 8000 }); check("away too long gives up the place", /Press Play/.test(await a.textContent("#note")));
+  await b.waitForFunction(() => !game.versus(), null, { timeout: 8000 }); check("last one left practises again", await b.evaluate(() => game.foes().length === 12 && game.online.on));
   for (const x of browsers) await x.close(); s.close(); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log("FAIL", e.message.split("\n").slice(0, 4).join(" ")); process.exit(1); });

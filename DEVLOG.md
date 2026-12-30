@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 30 December 2026: press Play to join, and scoring in Blood
+
+- No more links. Play joins the first arena with a free place; a full one sends you on to the next. Alone, you practise until someone comes.
+- Health, scoring, rounds and practice scores moved to Blood (`core/match.blood`).
+- Hits from one player are now believed only as fast as the rifle fires, after a first burst of six.
+- Paused for a minute: your place goes to someone else.
+- If the online service is down, the game says so, lets you practise and keeps trying.
+- Tests: 12 in Blood, 22 online checks direct and relayed, eight players over two arenas, and the service going down and coming back.
+
+![An arena](docs/screenshots/online-room.png)
+
 ## 30 December 2026: connected to Supabase
 
 - The game now holds the project address and the publishable key, so "Play with friends" appears.

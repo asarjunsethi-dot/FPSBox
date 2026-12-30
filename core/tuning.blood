@@ -118,8 +118,9 @@ pub struct Tuning {
     pub camera: CameraTuning
     pub rifle: RifleTuning
     pub target: TargetTuning
+    pub versus: MatchTuning
 }
 
 pub fn tuning() -> Tuning {
-    Tuning { player: PlayerTuning {}, camera: CameraTuning {}, rifle: RifleTuning {}, target: TargetTuning {} }
+    Tuning { player: PlayerTuning {}, camera: CameraTuning {}, rifle: RifleTuning {}, target: TargetTuning {}, versus: MatchTuning {} }
 }
