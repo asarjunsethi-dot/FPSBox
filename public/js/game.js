@@ -605,7 +605,8 @@ function warmUp() {
 }
 try { CORE.changeGun(Number(localStorage.getItem("shooter-gun") ?? 0)); CORE.refill(); } catch {}
 const home = HOME({ sun, scene, camera, renderer, ink, paint, me, held: () => rifle.gun, take: takeGun, items: ARMS.map((a, i) => {
-  const g = T.guns[i]; return { name: a.name, parts: [...a.body, ...a.clip, ...a.slide], state: () => a.about, about: `${g.pellets > 1 ? g.pellets + " pellets: head" : "Head"} ${g.head}, body ${g.body}, legs ${g.legs}${g.pellets > 1 ? " each" : ""}`, turn: -1.95, height: 1.1, zoom: i === 2 ? 0.92 : 0.78 };
+  const g = T.guns[i], each = v => g.pellets > 1 ? `${g.pellets} × ${v}` : String(v);
+  return { name: a.name, about: a.about, parts: [...a.body, ...a.clip, ...a.slide], stats: { Head: each(g.head), Body: each(g.body), Legs: each(g.legs), "Shots a second": g.shotsPerSecond, Rounds: g.magazine, Reload: g.reloadTime + " s", "Full damage": g.near > 100 ? "Any distance" : `Up to ${g.near} m` } };
 }), outfit, wear });
 if (NET.available() && NET.relay.on) NET.findRelay(); // ask early, so Play does not wait for it
 respawn(); resize(); updateTargets(0); warmUp(); home.enter();

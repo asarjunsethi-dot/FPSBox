@@ -361,3 +361,44 @@ test "the shotgun is spent across a room, and the sniper kicks hard but comes ba
     }
     assert most > 0.05 && s.pitch < most * 0.3
 }
+
+test "wandering about for minutes never gets anyone stuck, outside or inside a wall" {
+    let solids = arena()
+    let seed: u64 = 77
+    let c = PlayerTuning {}
+    for spot in spawn_spots() {
+        let s = standing(spot.x, spot.z)
+        let last_x = s.px
+        let last_z = s.pz
+        for round in 0..90u64 {
+            seed = seed * 48271 % 2147483647
+            s.yaw = seed.to_f64() / 2147483647.0 * 6.283
+            s.forward = 1.0
+            s.sideways = (seed / 7 % 3).to_f64() - 1.0
+            s.want_crouch = flag(seed / 11 % 4 == 0)
+            s.want_sprint = flag(seed / 13 % 2 == 0)
+            for i in 0..50u64 {
+                if i % 25 == 0 && seed / 17 % 2 == 0 { s.jump_wait = 0.1 }
+                move_player(solids, [], mut s, TICK)
+                move_camera(solids, mut s, TICK)
+            }
+            assert size(s.px) < 45.7 && size(s.pz) < 45.7 && s.py >= 0.0 && s.py < 13.0
+            assert !blocked(solids, s.px, s.py, s.pz, c.half_width - 0.01, s.height, c.step_height)
+            assert !blocked(solids, s.eye_x, s.eye_y, s.eye_z, 0.02, 0.02, 0.0)
+            // wherever that is, some direction leads on
+            if round % 10 == 9 {
+                let free: f64 = 0.0
+                for way in 0..8u64 {
+                    let t = s
+                    t.yaw = way.to_f64() * 0.7854
+                    t.sideways = 0.0
+                    t.want_crouch = 1.0
+                    for _i in 0..40 { move_player(solids, [], mut t, TICK) }
+                    free = std.f64.max(free, std.f64.hypot(t.px - s.px, t.pz - s.pz))
+                }
+                assert free > 0.3
+            }
+        }
+        assert last_x != s.px || last_z != s.pz
+    }
+}

@@ -1,4 +1,4 @@
-// The home screen: your character on a round stand in the arena. Drag to spin it, or pick the weapon to look at it.
+// The home screen: your character on a round stand in the arena. Drag to spin it.
 // It borrows the real player model, and the game puts the model back by itself on the first frame of play.
 const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take, items, outfit, wear }) => {
   const $ = id => document.getElementById(id), ease = (rate, dt) => 1 - Math.exp(-rate * dt), FULL = Math.PI * 2;
@@ -44,27 +44,24 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take
     }
     g.putImageData(img, 0, 0); return c;
   };
-  const cards = items.map(item => {
-    const b = document.createElement("button"), name = document.createElement("b"), state = document.createElement("span"), about = document.createElement("em");
-    b.className = "item"; b.type = "button"; name.textContent = item.name; about.textContent = item.about;
-    b.append(picture(item.parts), name, state, about); $("kit").append(b);
-    b.addEventListener("click", () => { take(items.indexOf(item)); show(item, true); });
-    return { b, item, state };
+  const el = (tag, text = "", name = "") => { const e = document.createElement(tag); e.textContent = text; if (name) e.className = name; return e; };
+  const cards = items.map((item, n) => {
+    const b = el("button", "", "item"), stats = el("span", "", "stats"), state = el("em"); b.type = "button";
+    stats.append(...Object.entries(item.stats).flatMap(([k, v]) => [el("span", k), el("i", v)])); b.append(picture(item.parts), el("b", item.name), el("span", item.about), stats, state); $("kit").append(b);
+    b.addEventListener("click", () => { take(n); mine(); }); return { b, state };
   });
-  function show(next, move) {
-    view = next; cards.forEach(c => c.b.setAttribute("aria-pressed", items.indexOf(c.item) === inHand()));
-    if (move) turnTo(view.turn ?? FRONT);
-  }
+  const mine = () => cards.forEach((c, n) => { const on = n === inHand(); c.b.setAttribute("aria-pressed", on); c.state.textContent = on ? "In your hands" : ""; });
   const turnTo = to => { speed = 0; goal = angle + Math.atan2(Math.sin(to - angle), Math.cos(to - angle)); }; // the short way round
 
-  // ---- the icons on the left: each opens its page on the paper, and closes it again
-  const PAGES = ["shop", "kit", "wear"], tabs = PAGES.map(p => $("to-" + p)); let page = "";
-  function open(next) {
-    page = next; PAGES.forEach((p, i) => { $(p).hidden = p !== page; tabs[i].setAttribute("aria-expanded", p === page); });
-    show(page === "kit" ? items[inHand()] : page === "wear" ? FACE : WHOLE, true);
-  }
-  PAGES.forEach((p, i) => tabs[i].addEventListener("click", () => open(page === p ? "" : p)));
+  // ---- the icons on the left: settings, shop and weapons are windows of their own, clothes lie beside the character
+  const windows = [["gear", "settings"], ["to-shop", "shop"], ["to-kit", "weapons"]].map(([icon, id]) => {
+    const w = $(id); $(icon).addEventListener("click", () => { mine(); w.showModal(); }); w.querySelector(".shut").addEventListener("click", () => w.close());
+    let down = null; w.addEventListener("pointerdown", e => { down = e.target; }); w.addEventListener("click", e => { if (e.target === w && down === w && outside(w, e)) w.close(); }); return w; // a click beside the sheet closes it
+  });
+  const outside = (w, e) => { const r = w.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
   const FACE = { turn: FRONT - 0.15, height: 1.08, zoom: 0.86 };
+  function dressing(on, move = true) { $("wear").hidden = !on; $("to-wear").setAttribute("aria-expanded", on); view = on ? FACE : WHOLE; if (move) turnTo(view.turn ?? FRONT); }
+  $("to-wear").addEventListener("click", () => dressing($("wear").hidden));
 
   // ---- clothes
   const css = n => "#" + n.toString(16).padStart(6, "0"), chosen = [];
@@ -90,15 +87,11 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take
   });
   const drop = e => { if (hold?.id !== e.pointerId) return; if (e.timeStamp - hold.at > 80 || still.matches) speed = 0; speed = Math.max(-14, Math.min(14, speed)); hold = null; };
   for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) spin.addEventListener(n, drop);
-  spin.addEventListener("dblclick", () => open(""));
+  spin.addEventListener("dblclick", () => dressing(false));
   spin.addEventListener("keydown", e => {
     const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.code]; if (!way && e.code !== "Home") return;
     e.preventDefault(); const from = goal ?? angle; touched(); speed = 0; goal = way ? from + way * Math.PI / 8 : from + Math.atan2(Math.sin(FRONT - from), Math.cos(FRONT - from));
   });
-
-  // ---- settings
-  const box = $("settings");
-  $("gear").addEventListener("click", () => box.showModal()); $("shut").addEventListener("click", () => box.close());
 
   // ---- drawing
   const pane = $("pane"), narrow = () => pane.offsetWidth > innerWidth * 0.9; // on narrow screens the pane lies along the bottom
@@ -113,21 +106,20 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take
   }
   const m = me.motion, rest = () => { m.clear(); Object.assign(m, { grounded: 1, wasGrounded: 1, sinceShot: 9, lastShot: 9, gun: inHand(), wasGun: inHand() }); };
   let due = 0;
-  function pose() { // the same moves as in play: at ease, and rifle up when you look at it
-    m.posing = 1; m.gun = inHand(); m.facing = m.yaw = angle; m.aiming = page === "kit" ? 1 : 0; me.body.visible = true; stand.rotation.y = angle;
+  function pose() { // the same moves as in play, at ease
+    m.posing = 1; m.gun = inHand(); m.facing = m.yaw = angle; m.aiming = 0; me.body.visible = true; stand.rotation.y = angle;
     if (still.matches) for (let i = 0; i < 90; i++) me.step(1 / 60, SPOT.x, SPOT.y, SPOT.z); else me.step(Math.min(0.05, due), SPOT.x, SPOT.y, SPOT.z);
     if (still.matches) m.time = 0; due = 0;
   }
   return {
     enter() {
       rest();
-      stand.visible = true; light(true); haze.set(...HAZE); lift = null; angle = FRONT; speed = 0; goal = hold = null; open(""); goal = null; angle = FRONT; height = view.height; zoom = 1;
-      cards.forEach(c => c.state.textContent = c.item.state());
+      stand.visible = true; light(true); haze.set(...HAZE); lift = null; angle = FRONT; speed = 0; goal = hold = null; dressing(false, false); mine(); height = view.height; zoom = 1;
     },
-    leave() { rest(); stand.visible = false; light(false); haze.set(...CLEAR); hold = null; box.close(); camera.clearViewOffset(); },
+    leave() { rest(); stand.visible = false; light(false); haze.set(...CLEAR); hold = null; windows.forEach(w => w.close()); camera.clearViewOffset(); },
     // Returns true when the picture has changed.
     update(dt, forced) {
-      if (box.open && !forced) return false; // rest behind the frosted settings
+      if (!forced && windows.some(w => w.open)) return false; // rest behind an open window
       const before = angle, q = still.matches ? 1 : ease(9, dt);
       if (goal !== null) { angle += (goal - angle) * q; if (Math.abs(goal - angle) < 0.002) { angle = goal; goal = null; } }
       else if (!hold) { angle += speed * dt; speed *= 1 - ease(2.6, dt); if (Math.abs(speed) < 0.02) speed = 0; }

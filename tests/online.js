@@ -88,6 +88,11 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   await b.evaluate(() => game.setPlaying(false)); await a.waitForFunction(() => game.others.list[0].away); check("paused player leaves the field", await a.evaluate(() => game.others.list[0].dead === 1));
   await b.evaluate(() => game.setPlaying(true)); await a.waitForFunction(() => !game.others.list[0].away);
 
+  if (!relay) { // the line between them breaks: nobody notices more than a moment on the server, and a new line comes up
+    check("a closing line raises no error", await a.evaluate(() => { const [q] = NET.peers.values(); q.sure.close(); q.fast.close(); try { NET.tell(q, { k: "none" }); NET.tellAll({ k: "none" }); NET.direct(new ArrayBuffer(28)); NET.state(new ArrayBuffer(28)); return true; } catch (e) { return e.message; } }) === true);
+    check("a broken line is made anew", await a.waitForFunction(() => { const [q] = NET.peers.values(); return q?.direct; }, null, { timeout: 25000 }).then(() => true, () => false));
+  }
+
   // a third player joins late, and the round ends
   const c = await open("Cy", s.url); await c.click("#play"); await a.waitForFunction(() => game.others.list.length === 2); await c.waitForFunction(() => game.others.list.length === 2, null, { timeout: 20000 });
   await c.waitForTimeout(2500); check("late player sees the score", await c.evaluate(() => game.others.list.some(o => o.peer.name === "Ada" && o.downs === 1)));

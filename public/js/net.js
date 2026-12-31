@@ -100,7 +100,7 @@ const NET = (() => {
     const v = new DataView(buffer), kind = v.getUint8(0); q.seen = performance.now();
     try {
       if (kind === 1) on.state(q, v); else if (kind === 4) on.shot(q, v);
-      else if (kind === 2 && buffer.byteLength === 9) { v.setUint8(0, 3); if (q.direct) q.fast.send(buffer); }
+      else if (kind === 2 && buffer.byteLength === 9) { v.setUint8(0, 3); if (open(q)) q.fast.send(buffer); }
       else if (kind === 3) pinged(q, v.getFloat64(1));
     } catch {} // a damaged or foreign message is ignored
   }
@@ -110,13 +110,14 @@ const NET = (() => {
     if (e.k === "ping") return tell(q, { k: "pong", s: e.s }); if (e.k === "pong") return pinged(q, Number(e.s));
     on.event(q, e);
   }
-  const tell = (q, e) => q.direct ? q.sure.send(JSON.stringify(e)) : cast("e", { t: [q.id], e });
+  const open = q => q.direct && q.sure.readyState === "open" && q.fast.readyState === "open"; // a line that is closing refuses messages before it says so
+  const tell = (q, e) => open(q) ? q.sure.send(JSON.stringify(e)) : cast("e", { t: [q.id], e });
   function tellAll(e) {
     const s = JSON.stringify(e), far = [];
-    for (const q of peers.values()) if (q.direct) q.sure.send(s); else far.push(q.id);
+    for (const q of peers.values()) if (open(q)) q.sure.send(s); else far.push(q.id);
     if (far.length) cast("e", { t: far, e });
   }
-  const direct = b => { for (const q of peers.values()) if (q.direct && q.fast.bufferedAmount < 4096) q.fast.send(b); };
+  const direct = b => { for (const q of peers.values()) if (open(q) && q.fast.bufferedAmount < 4096) q.fast.send(b); };
   // Supabase counts a message once for the sender and once for every listener, so the rate falls as the room fills.
   function state(buffer) {
     direct(buffer); const now = performance.now(), n = peers.size + 1; let far = null;
@@ -129,7 +130,7 @@ const NET = (() => {
     if (relay.on && (relay.servers ? age > 7200000 : true) && now - (relay.asked ?? -1e9) > 30000) { relay.asked = now; findRelay(); } // a fresh pass well before the old one ends
     for (const q of [...peers.values()]) {
       if (now - q.seen > SILENT) { drop(q.id); continue; }
-      if (q.direct) { const v = new DataView(new ArrayBuffer(9)); v.setUint8(0, 2); v.setFloat64(1, now); q.fast.send(v.buffer); }
+      if (open(q)) { const v = new DataView(new ArrayBuffer(9)); v.setUint8(0, 2); v.setFloat64(1, now); q.fast.send(v.buffer); }
       else {
         if (now - q.asked > 4000) { q.asked = now; tell(q, { k: "ping", s: now }); }
         if (me < q.id && now > q.retry && q.tries < 4) call(q);

@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 31 December 2026: windows for the shop and the weapons, and a full check
+
+- The shop and the weapons now open in windows of their own. The weapons lie side by side with all their numbers. Close with the cross, Escape or a click beside the window.
+- Fixed: on short screens and phones, Play slid out of view while Character was open.
+- Fixed: a message sent in the moment a line between two players closes could raise an error in the middle of a frame. It now goes through the server until the line is back.
+- New test in Blood: 12 players wander the whole map at random, 15 minutes of play in all. Nobody got stuck, left the arena or got the camera into a wall.
+- New `tests/home.js`: every window and choice, with real clicks, at five screen sizes.
+- Six simulated minutes of running, shooting and changing clothes in the browser: no errors, and memory stays level.
+
+![Shop and weapons](docs/screenshots/windows.png)
+
 ## 31 December 2026: a larger map, sniper towers, clothes
 
 - The map grew from 60 by 60 to 92 by 92 metres, 2.4 times the ground. The middle is as it was. Round it are new:
