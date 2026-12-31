@@ -130,14 +130,14 @@ const GUNS: u64 = 3
 pub fn gun(i: f64) -> Gun {
     if i == 1.0 {
         return Gun {
-            magazine: 6.0, shots_per_second: 1.5, reload_time: 2.2, draw_time: 0.5, head: 26.0, body: 18.0, legs: 12.0, near: 8.0, far: 26.0, least: 0.35,
+            magazine: 6.0, shots_per_second: 1.5, reload_time: 2.2, draw_time: 0.5, head: 26.0, body: 18.0, legs: 12.0, near: 5.0, far: 14.0, least: 0.1,
             pellets: 10.0, pellet_spread: 0.042, hip_spread: 0.012, aim_spread: 0.004, recoil_up: 0.034, recoil_side: 0.006, aim_fov: 54.0, aim_rate: 20.0, punch: 2.4, shove: 60.0, trust: 2.0,
         }
     }
     if i == 2.0 {
         return Gun {
             magazine: 5.0, shots_per_second: 0.8, reload_time: 2.6, draw_time: 0.6, head: 220.0, body: 120.0, legs: 75.0, near: 200.0, far: 201.0, least: 1.0,
-            hip_spread: 0.05, aim_spread: 0.0, move_spread: 0.03, air_spread: 0.07, recoil_up: 0.04, recoil_side: 0.004, aim_fov: 18.0, aim_distance: 0.05, aim_shoulder: 0.1, aim_rate: 14.0, punch: 2.8, shove: 66.0, trust: 2.0,
+            hip_spread: 0.05, aim_spread: 0.0, move_spread: 0.03, air_spread: 0.07, recoil_up: 0.085, recoil_side: 0.012, aim_fov: 18.0, aim_distance: 0.05, aim_shoulder: 0.1, aim_rate: 14.0, punch: 4.0, shove: 90.0, trust: 2.0,
         }
     }
     Gun {}

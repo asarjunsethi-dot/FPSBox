@@ -6,10 +6,16 @@ const HUD = camera => {
 
   // ---- two short lists, newest at the bottom
   function line(list, parts, keep) { list.append(Object.assign(document.createElement("p"), { className: "new" })); list.lastChild.append(...parts); while (list.children.length > keep) list.firstChild.remove(); }
-  const who = p => { const e = el("b", WORDS.tidy(p.name)); if (p.color) { e.className = "who"; e.style.borderColor = p.color; } return e; };
-  const eliminated = (by, whom, weapon, head) => line($("feed"), [who(by), " eliminated ", whom.self ? "you" : who(whom), " ", el("i", weapon + (head ? ", head" : ""))], 4);
+  // names in the colour of the shirt, darkened until they read well on paper
+  const inks = new Map(), readable = c => {
+    if (!inks.has(c)) { let rgb = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); const light = () => rgb.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0); while (0.97 / (light() + 0.05) < 4.9) rgb = rgb.map(v => v * 0.95); inks.set(c, `rgb(${rgb.map(Math.round)})`); }
+    return inks.get(c);
+  };
+  const who = p => { const e = el("b", WORDS.tidy(p.name), "who"); if (p.color) e.style.color = readable(p.color); return e; };
+  const weapon = n => el("span", LOOK.figure.arms[n]?.name ?? "", "gun" + n);
+  const eliminated = (by, whom, gun, head) => line($("feed"), [who(by), el("i", " eliminated "), who(whom.self ? { ...whom, name: "you" } : whom), " ", weapon(gun), ...(head ? [" ", el("em", "head")] : [])], 4);
   const said = (from, text) => line($("chat"), [who(from), " ", WORDS.tidy(text)], 5);
-  const note = text => line($("chat"), [el("i", WORDS.tidy(text))], 5);
+  const note = (...parts) => line($("chat"), parts.map(p => typeof p === "string" ? el("i", WORDS.tidy(p)) : who(p)), 5);
 
   // ---- numbers that rise from the spot you hit: the more it hurt, the bigger
   const POOL = 14, spot = new THREE.Vector3(), pops = Array.from({ length: POOL }, () => { const e = el("span"); e.hidden = true; $("hits").append(e); return { e, at: new THREE.Vector3(), life: 0, side: 0 }; }); let next = 0;
@@ -42,7 +48,7 @@ const HUD = camera => {
     if (fromLife <= 0) return; fromLife -= dt; from.style.opacity = Math.max(0, Math.min(1, fromLife * 2)).toFixed(2);
     const now = `rotate(${(Math.atan2(hitFrom.x - x, z - hitFrom.z) + yaw).toFixed(3)}rad)`; if (now !== turned) from.style.transform = turned = now;
   }
-  const victory = name => { won.textContent = "Eliminated " + WORDS.tidy(name); won.className = "on"; wonLife = 1.5; };
+  const victory = person => { won.replaceChildren("Eliminated ", who(person)); won.className = "on"; wonLife = 1.5; };
   const PAINT = ["#35353a", "#7a3fa0", "#1f64b0", "#1f7a45"], colours = [...document.querySelectorAll("#colour button")];
   const colour = n => { document.documentElement.style.setProperty("--aim", PAINT[n]); colours.forEach((b, i) => b.setAttribute("aria-pressed", i === n)); store.set("shooter-colour", n); };
   colours.forEach((b, i) => { b.style.setProperty("--c", PAINT[i]); b.addEventListener("click", () => colour(i)); }); colour(Number(store.get("shooter-colour")) in PAINT ? Number(store.get("shooter-colour")) : 0);
@@ -66,5 +72,5 @@ const HUD = camera => {
     e.preventDefault(); const text = NET.clean(field.value, 120, ""); if (text && performance.now() - last < 700) return; // no floods
     field.value = ""; field.blur(); if (text) { last = performance.now(); send(text); }
   });
-  return { cross, progress, shotFrom, aim, victory, muted, mute, people, eliminated, said, note, pop, update, scores, typing, toggle: () => unfold(!open), get open() { return open; }, get chat() { return chat.checked; }, write() { if (chat.checked) field.focus({ preventScroll: true }); }, close: () => field.blur(), onSend(f) { send = f; } };
+  return { cross, progress, shotFrom, aim, victory, muted, mute, people, who, eliminated, said, note, pop, update, scores, typing, toggle: () => unfold(!open), get open() { return open; }, get chat() { return chat.checked; }, write() { if (chat.checked) field.focus({ preventScroll: true }); }, close: () => field.blur(), onSend(f) { send = f; } };
 };

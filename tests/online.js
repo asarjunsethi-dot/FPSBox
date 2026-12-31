@@ -13,7 +13,7 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   };
   const a = await open("Ada", s.url, relay ? undefined : { width: 1280, height: 720 });
   check("home says what Play does", /whoever is online/.test(await a.textContent("#room")));
-  await a.click("#play"); await a.waitForFunction(() => NET.live); check("alone: practice targets", await a.evaluate(() => game.online.on && !game.versus() && game.foes().length === 12));
+  await a.click("#play"); await a.waitForFunction(() => NET.live); check("alone: practice targets", await a.evaluate(() => game.online.on && !game.versus() && game.foes().length === 16));
   const b = await open("<b>Bob</b>", s.url, relay ? undefined : { width: 960, height: 540 });
   await b.click("#play");
   const both = [a, b];
@@ -56,6 +56,10 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   check("the settings list who is here", await a.evaluate(() => document.querySelector("#people b").textContent === "Bob" && document.querySelector("#people button").textContent === "Unmute"));
   await a.evaluate(() => document.querySelector("#people button").click()); await say(b, "hello2"); check("and can unmute", await a.waitForFunction(() => /hello2/.test(document.getElementById("chat").textContent), null, { timeout: 8000 }).then(() => true, () => false));
   for (const p of both) await p.evaluate(() => { const c = document.getElementById("chat"); c.replaceChildren(); }); await a.evaluate(() => { game.hud.said({ name: "You", self: true }, "Hello Bob"); });
+  // clothes travel along with every position
+  await b.evaluate(() => { game.wear("shirt", 8); game.wear("trousers", 4); game.wear("hat", 3); game.wear("face", 3); }); await a.waitForTimeout(relay ? 1200 : 500);
+  check("clothes are seen by others", await a.evaluate(() => { const o = game.others.list[0]; return o.outfit === (8 | 4 << 4 | 3 << 7 | 3 << 10) && o.p.shirt.color.getHex() === LOOK.players[7] && o.p.tall > 0.1 && o.gun === 0; }));
+  await b.evaluate(() => { game.wear("shirt", 1); game.wear("trousers", 0); game.wear("hat", 1); game.wear("face", 0); }); await a.waitForTimeout(300);
   check("scores are folded, Tab opens them", await a.evaluate(() => document.getElementById("table").hidden)); await a.keyboard.press("Tab"); check("scores open", await a.evaluate(() => !document.getElementById("table").hidden && /Bob/.test(document.getElementById("board").textContent)));
 
   // Ada shoots Bob with the real rifle
@@ -77,6 +81,7 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   await a.waitForFunction(() => game.online.downs === 1, null, { timeout: 15000 }); await a.evaluate(() => game.input.fire = false);
   check("Bob is down", await b.evaluate(() => game.online.deaths === 1 && game.online.dead > 0)); check("Bob is told by whom", (await b.textContent("#tip")).includes("Ada eliminated you"));
   for (const [p, line] of [[a, "You eliminated Bob Rifle"], [b, "Ada eliminated you Rifle"]]) check("elimination is listed", await p.waitForFunction(t => document.getElementById("feed").textContent.includes(t), line, { timeout: 6000 }).then(() => true, () => false), await p.textContent("#feed"));
+  check("names and weapon have their own colours", await a.evaluate(() => { const c = e => getComputedStyle(e), p = document.querySelector("#feed p:last-child"), [you, bob] = p.querySelectorAll(".who"), w = p.querySelector("[class^=gun]"); return new Set([c(you).color, c(bob).color, c(p).color]).size === 3 && c(w).backgroundColor !== "rgba(0, 0, 0, 0)"; }));
   if (!relay) { await b.waitForTimeout(300); await b.screenshot({ path: shots + "/online-down.png" }); }
   await b.waitForFunction(() => game.online.dead <= 0 && game.online.health === TUNING.versus.health, null, { timeout: 15000 }); check("Bob is back", true);
   // paused: gone from the field, then back
@@ -88,7 +93,7 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   await c.waitForTimeout(2500); check("late player sees the score", await c.evaluate(() => game.others.list.some(o => o.peer.name === "Ada" && o.downs === 1)));
   await a.evaluate(() => { game.online.downs = 14; }); await b.evaluate(() => NET.tellAll({ k: "down", by: [...NET.peers.values()].find(p => p.name === "Ada").id, h: 0 }));
   await c.waitForFunction(() => game.online.rest > 0, null, { timeout: 8000 }); check("everyone hears who won", (await c.textContent("#tip")).includes("Ada wins"));
-  for (const p of [a, b, c]) await p.waitForFunction(() => game.online.round === 1 && game.online.downs === 0, null, { timeout: 15000 }); check("next round starts for all", true);
+  for (const p of [a, b, c]) await p.waitForFunction(() => game.online.round === 1 && game.online.downs === 0, null, { timeout: 30000 }); check("next round starts for all", true);
   check("one log entry, without names", s.stats.logs.length === 1 && s.stats.logs[0].p_results.length === 3 && !/Ada|Bob|Cy/.test(JSON.stringify(s.stats.logs)), JSON.stringify(s.stats.logs[0]));
   if (!relay) { // how much does a room of three use of the server once the lines are up?
     await a.waitForFunction(() => [...NET.peers.values()].every(q => q.direct)); await c.waitForFunction(() => [...NET.peers.values()].every(q => q.direct)); const m = s.stats.messages; await a.waitForTimeout(4000); check("server is quiet during play", s.stats.messages - m < 5, (s.stats.messages - m) + " messages in 4 seconds");
@@ -96,6 +101,6 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   await c.close({ runBeforeUnload: true }); await a.waitForFunction(() => game.others.list.length === 1, null, { timeout: 25000 }); check("leaving is noticed", true);
   await a.evaluate(() => { document.exitPointerLock(); game.setPlaying(false); }); await a.waitForTimeout(400); if (!relay) await a.screenshot({ path: shots + "/online-room.png" });
   await a.evaluate(() => { game.online.paused = performance.now() - 61000; }); await a.waitForFunction(() => !game.online.on, null, { timeout: 8000 }); check("away too long gives up the place", /Press Play/.test(await a.textContent("#note")));
-  await b.waitForFunction(() => !game.versus(), null, { timeout: 8000 }); check("last one left practises again", await b.evaluate(() => game.foes().length === 12 && game.online.on));
+  await b.waitForFunction(() => !game.versus(), null, { timeout: 8000 }); check("last one left practises again", await b.evaluate(() => game.foes().length === 16 && game.online.on));
   for (const x of browsers) await x.close(); s.close(); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log("FAIL", e.message.split("\n").slice(0, 4).join(" ")); process.exit(1); });

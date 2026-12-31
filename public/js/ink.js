@@ -3,7 +3,7 @@
 const INK = (() => {
   const css = n => "#" + n.toString(16).padStart(6, "0"), rgb = n => new THREE.Vector3((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255);
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, off = a => (rnd() - 0.5) * 2 * a; // the same drawing every time
-  const shared = { hatch: { value: null }, paper: { value: rgb(LOOK.paper) }, ink: { value: rgb(LOOK.ink) }, grid: { value: rgb(LOOK.grid) }, res: { value: new THREE.Vector2(1, 1) }, thick: { value: 1 }, haze: { value: new THREE.Vector2(45, 110) } };
+  const shared = { hatch: { value: null }, paper: { value: rgb(LOOK.paper) }, ink: { value: rgb(LOOK.ink) }, grid: { value: rgb(LOOK.grid) }, res: { value: new THREE.Vector2(1, 1) }, thick: { value: 1 }, haze: { value: new THREE.Vector2(60, 170) } };
   const canvas = (w, h = w) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
 
   // ---- one small picture holds the strokes: light hatching, cross hatching, dense hatching, and grain

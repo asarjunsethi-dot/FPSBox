@@ -25,13 +25,13 @@ const WORLD = (() => {
     const edge = (a, b) => { add(a, b, 1); add(b, a, 0.7); }; // twice, as a hand would
     const C = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [x, top(x, z), z]);
     C.forEach((c, i) => { const n = C[(i + 1) % 4]; edge(c, n); edge([c[0], y0, c[2]], [n[0], y0, n[2]]); edge(c, [c[0], y0, c[2]]); });
-    if (s.climbs) { for (let k = 1; k < 8; k++) { const z = z0 + (z1 - z0) * k / 8; add([x0, top(x0, z) + E, z], [x1, top(x1, z) + E, z], 0.5); } return out; }
+    if (s.climbs) { for (let k = 1; k < 8; k++) { const z = z0 + (z1 - z0) * k / 8, x = x0 + (x1 - x0) * k / 8; if (s.climbs < 3) add([x0, top(x0, z) + E, z], [x1, top(x1, z) + E, z], 0.5); else add([x, top(x, z0) + E, z0], [x, top(x, z1) + E, z1], 0.5); } return out; }
     if ((x1 - x0) * (z1 - z0) > 15) for (let x = Math.ceil(x0 + 0.5); x < x1; x++) add([x, s.top + E, z0], [x, s.top + E, z1], 0.45); // floorboards upstairs
     const h = s.top - y0, sides = [[x1 - x0, (u, v) => [x0 + u, y0 + v, z1 + E]], [x1 - x0, (u, v) => [x0 + u, y0 + v, z0 - E]], [z1 - z0, (u, v) => [x1 + E, y0 + v, z0 + u]], [z1 - z0, (u, v) => [x0 - E, y0 + v, z0 + u]]];
     for (const [w, at] of sides) {
       const mark = (u, v, u2, v2, k = 0.6) => add(at(u, v), at(u2, v2), k);
       if (kind === 1) { for (let u = 2; u < w; u += 2) mark(u, 0, u, h, 0.55); mark(0, h * 0.72, w, h * 0.72, 0.6); mark(0, h * 0.24, w, h * 0.24, 0.6); }
-      if (kind === 2 && w > 0.9 && h > 0.5) for (let n = Math.ceil(w * h / 2.6); n--; ) { // a few bricks, not all of them
+      if (kind === 2 && w > 0.9 && h > 0.5) for (let n = Math.ceil(Math.min(14, w * h / 2.6)); n--; ) { // a few bricks, not all of them
         const v = 0.12 + Math.floor(rnd() * (h - 0.3) / 0.18) * 0.18, u = 0.1 + rnd() * Math.max(0, w - 0.75), l = 0.3 + rnd() * 0.1; if (v + 0.16 > h || u + l > w) continue;
         mark(u, v, u + l, v, 0.55); mark(u + l, v, u + l, v + 0.16, 0.55); mark(u, v + 0.16, u + l, v + 0.16, 0.55); if (rnd() > 0.4) mark(u, v, u, v + 0.16, 0.55);
       }

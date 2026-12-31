@@ -1,6 +1,6 @@
 // The home screen: your character on a round stand in the arena. Drag to spin it, or pick the weapon to look at it.
 // It borrows the real player model, and the game puts the model back by itself on the first frame of play.
-const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take, items }) => {
+const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take, items, outfit, wear }) => {
   const $ = id => document.getElementById(id), ease = (rate, dt) => 1 - Math.exp(-rate * dt), FULL = Math.PI * 2;
   const SPOT = { x: 0, y: 0.14, z: 23.5 }, EYE = { y: 1.45, z: 29.4 }; // where the character stands, and where it is seen from
   const FRONT = -2.75, WHOLE = { turn: null, height: 0.92, zoom: 1 };
@@ -48,7 +48,7 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take
     const b = document.createElement("button"), name = document.createElement("b"), state = document.createElement("span"), about = document.createElement("em");
     b.className = "item"; b.type = "button"; name.textContent = item.name; about.textContent = item.about;
     b.append(picture(item.parts), name, state, about); $("kit").append(b);
-    b.addEventListener("click", () => { const again = view === item; take(items.indexOf(item)); show(again ? WHOLE : item, true); });
+    b.addEventListener("click", () => { take(items.indexOf(item)); show(item, true); });
     return { b, item, state };
   });
   function show(next, move) {
@@ -56,6 +56,28 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take
     if (move) turnTo(view.turn ?? FRONT);
   }
   const turnTo = to => { speed = 0; goal = angle + Math.atan2(Math.sin(to - angle), Math.cos(to - angle)); }; // the short way round
+
+  // ---- the icons on the left: each opens its page on the paper, and closes it again
+  const PAGES = ["shop", "kit", "wear"], tabs = PAGES.map(p => $("to-" + p)); let page = "";
+  function open(next) {
+    page = next; PAGES.forEach((p, i) => { $(p).hidden = p !== page; tabs[i].setAttribute("aria-expanded", p === page); });
+    show(page === "kit" ? items[inHand()] : page === "wear" ? FACE : WHOLE, true);
+  }
+  PAGES.forEach((p, i) => tabs[i].addEventListener("click", () => open(page === p ? "" : p)));
+  const FACE = { turn: FRONT - 0.15, height: 1.08, zoom: 0.86 };
+
+  // ---- clothes
+  const css = n => "#" + n.toString(16).padStart(6, "0"), chosen = [];
+  function choice(kind, title, options) {
+    const row = document.createElement("div"), label = document.createElement("h3"), set = document.createElement("div"); row.className = "pick"; label.textContent = title; label.id = "wear-" + kind; set.setAttribute("role", "group"); set.setAttribute("aria-labelledby", label.id);
+    set.append(...options.map((o, n) => { const b = document.createElement("button"); b.type = "button"; if (o.color) { b.className = "dot"; b.style.setProperty("--c", o.color); b.setAttribute("aria-label", o.name); b.title = o.name; } else b.textContent = o.name;
+      b.addEventListener("click", () => { wear(kind, n); mark(); }); chosen.push(() => b.setAttribute("aria-pressed", outfit[kind] === n)); return b; }));
+    row.append(label, set); $("wear").append(row);
+  }
+  const mark = () => chosen.forEach(f => f());
+  choice("shirt", "Shirt", [{ name: "White. Others see you in a colour of their own", color: "#ffffff" }, ...["Blue", "Green", "Purple", "Yellow", "Pink", "Orange", "Red", "Teal"].map((name, i) => ({ name, color: css(LOOK.players[i]) }))]);
+  choice("trousers", "Trousers", ["White", "Grey", "Navy", "Brown", "Olive"].map((name, i) => ({ name, color: css(LOOK.trousers[i]) })));
+  choice("hat", "Hat", LOOK.hats); choice("face", "Face", LOOK.faces); mark();
 
   // ---- spinning
   const spin = $("spin");
@@ -68,7 +90,7 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take
   });
   const drop = e => { if (hold?.id !== e.pointerId) return; if (e.timeStamp - hold.at > 80 || still.matches) speed = 0; speed = Math.max(-14, Math.min(14, speed)); hold = null; };
   for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) spin.addEventListener(n, drop);
-  spin.addEventListener("dblclick", () => show(WHOLE, true));
+  spin.addEventListener("dblclick", () => open(""));
   spin.addEventListener("keydown", e => {
     const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.code]; if (!way && e.code !== "Home") return;
     e.preventDefault(); const from = goal ?? angle; touched(); speed = 0; goal = way ? from + way * Math.PI / 8 : from + Math.atan2(Math.sin(FRONT - from), Math.cos(FRONT - from));
@@ -82,7 +104,7 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take
   const pane = $("pane"), narrow = () => pane.offsetWidth > innerWidth * 0.9; // on narrow screens the pane lies along the bottom
   const footSize = () => Math.min(pane.offsetHeight, innerHeight * 0.62);
   function frame(dt) { // keep the character in the middle of the space the pane leaves free
-    const w = innerWidth, h = innerHeight, tall = narrow(), top = tall ? 60 : 0, side = tall ? 0 : pane.offsetWidth, foot = tall ? footSize() : 0;
+    const w = innerWidth, h = innerHeight, tall = narrow(), top = tall ? 84 : 0, side = tall ? 0 : pane.offsetWidth, foot = tall ? footSize() : 0;
     lift = lift === null || still.matches ? foot : lift + (foot - lift) * ease(9, dt); if (Math.abs(foot - lift) < 0.5) lift = foot;
     const room = Math.max(h * 0.3, h - lift - top), half = Math.max(1.27 * zoom * h / room, 1.12 * h / (w - side)); // half the height in view, wide enough for the rifle
     camera.position.set(SPOT.x, EYE.y, EYE.z); camera.rotation.set(Math.atan2(height + SPOT.y - EYE.y, EYE.z - SPOT.z), 0, 0);
@@ -92,14 +114,14 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take
   const m = me.motion, rest = () => { m.clear(); Object.assign(m, { grounded: 1, wasGrounded: 1, sinceShot: 9, lastShot: 9, gun: inHand(), wasGun: inHand() }); };
   let due = 0;
   function pose() { // the same moves as in play: at ease, and rifle up when you look at it
-    m.posing = 1; m.gun = inHand(); m.facing = m.yaw = angle; m.aiming = view === WHOLE ? 0 : 1; me.body.visible = true; stand.rotation.y = angle;
+    m.posing = 1; m.gun = inHand(); m.facing = m.yaw = angle; m.aiming = page === "kit" ? 1 : 0; me.body.visible = true; stand.rotation.y = angle;
     if (still.matches) for (let i = 0; i < 90; i++) me.step(1 / 60, SPOT.x, SPOT.y, SPOT.z); else me.step(Math.min(0.05, due), SPOT.x, SPOT.y, SPOT.z);
     if (still.matches) m.time = 0; due = 0;
   }
   return {
     enter() {
       rest();
-      stand.visible = true; light(true); haze.set(...HAZE); lift = null; angle = FRONT; speed = 0; goal = hold = null; show(WHOLE); height = view.height; zoom = 1;
+      stand.visible = true; light(true); haze.set(...HAZE); lift = null; angle = FRONT; speed = 0; goal = hold = null; open(""); goal = null; angle = FRONT; height = view.height; zoom = 1;
       cards.forEach(c => c.state.textContent = c.item.state());
     },
     leave() { rest(); stand.visible = false; light(false); haze.set(...CLEAR); hold = null; box.close(); camera.clearViewOffset(); },

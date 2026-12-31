@@ -23,9 +23,9 @@ const ink = INK(); ink.page(); scene.background = new THREE.Color(LOOK.paper);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x85878a, 1.7));
 const sun = new THREE.DirectionalLight(0xffffff, 2.1);
 sun.position.set(22, 40, 26); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 44, bottom: -44, near: 1, far: 110 });
+Object.assign(sun.shadow.camera, { left: -66, right: 66, top: 66, bottom: -66, near: 1, far: 110 });
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; scene.add(sun);
-const camera = new THREE.PerspectiveCamera(T.camera.fov, 1, 0.05, 200);
+const camera = new THREE.PerspectiveCamera(T.camera.fov, 1, 0.05, 260);
 camera.rotation.order = "YXZ";
 WORLD.build(scene, ink);
 
@@ -39,33 +39,46 @@ const pose = new THREE.Object3D(), tint = new THREE.Color();
 
 // ---------------------------------------------------------------- player model: soft blocks in pencil, facing negative z
 // Every joint is worked out in core/motion.blood. Here a body is one shape whose corners each follow a joint, so a person costs a single draw.
-const ARMS = LOOK.figure.arms, LIMB = ["thigh", "shin", "foot", "upper", "lower"], JOINTS = [...["torso", "head", ...LIMB, ...LIMB].map(n => LOOK.figure[n]), ...ARMS.flatMap(a => [a.body, a.clip, a.slide])], WORN = [0, 5, 10]; // rivals wear their colour on the chest and sleeves
-const figure = (() => {
-  const parts = [], joint = []; JOINTS.forEach((list, j) => list.forEach(b => { const p = ink.soft(b); parts.push(p); joint.push(...Array(p.geo.attributes.position.count).fill(j)); }));
-  const g = WORLD.merge(parts); g.joint = joint; g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(joint.flatMap(j => [j, 0, 0, 0]), 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(joint.flatMap(() => [1, 0, 0, 0]), 4));
-  const at = Array.from(g.index.array); g.held = ARMS.map((_, n) => { // for each weapon: the body with only that one, so the others cost nothing
-    const keep = []; for (let i = 0; i < at.length; i += 3) { const j = joint[at[i]]; if (j < 12 || Math.floor((j - 12) / 3) === n) keep.push(at[i], at[i + 1], at[i + 2]); } return new THREE.BufferAttribute(new Uint32Array(keep), 1);
-  });
+const ARMS = LOOK.figure.arms, LIMB = ["thigh", "shin", "foot", "upper", "lower"], JOINTS = [...["torso", "head", ...LIMB, ...LIMB].map(n => LOOK.figure[n]), ...ARMS.flatMap(a => [a.body, a.clip, a.slide])], SHIRT = [0, 5, 10], LEGS = [2, 3, 7, 8];
+const figure = (() => { // which: 0 always there, then weapons, hats and faces, each drawn only while worn. role: 1 takes the shirt colour, 2 the trousers.
+  const parts = [], joint = [], which = [], role = [];
+  const add = (list, j, tag, paint) => list.forEach(b => { const p = ink.soft(b), n = p.geo.attributes.position.count; parts.push(p); joint.push(...Array(n).fill(j)); which.push(...Array(n).fill(tag)); role.push(...Array(n).fill(paint(b))); });
+  JOINTS.forEach((list, j) => add(list, j, j < 12 ? "" : "gun" + Math.floor((j - 12) / 3), () => SHIRT.includes(j) ? 1 : LEGS.includes(j) ? 2 : 0));
+  for (const [kind, all] of [["hat", LOOK.hats], ["face", LOOK.faces]]) all.forEach((w, i) => add(w.parts, 1, kind + i, b => b.pencil === 0xffffff ? 1 : 0));
+  const g = WORLD.merge(parts); g.role = role; g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(joint.flatMap(j => [j, 0, 0, 0]), 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(joint.flatMap(() => [1, 0, 0, 0]), 4));
+  const at = Array.from(g.index.array), made = new Map(); g.wearing = (gun, hat, face) => { // the corners to draw for one outfit, worked out once
+    const key = [gun, hat, face].join(); if (!made.has(key)) { const on = new Set(["", "gun" + gun, "hat" + hat, "face" + face]), keep = []; for (let i = 0; i < at.length; i += 3) if (on.has(which[at[i]])) keep.push(at[i], at[i + 1], at[i + 2]); made.set(key, new THREE.BufferAttribute(new Uint32Array(keep), 1)); } return made.get(key);
+  };
   return g;
 })();
 const starShape = WORLD.merge([0, Math.PI / 2].map(a => ({ geo: new THREE.PlaneGeometry(0.42, 0.42).toNonIndexed().rotateY(a), color: 0 }))), starPaint = ink.star(), AT_MUZZLE = ARMS.map(a => new THREE.Matrix4().makeTranslation(0, 0.02, a.muzzle));
 function person(colored) {
-  const body = new THREE.Group(), motion = CORE.body(); let skin = paint; const colors = colored ? figure.attributes.color.clone() : figure.attributes.color; Object.assign(motion, { grounded: 1, wasGrounded: 1, sinceShot: 9, lastShot: 9 });
-  const shapes = figure.held.map(index => { const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(figure.attributes)) g.setAttribute(n, n === "color" ? colors : a); return g.setIndex(index); });
+  const body = new THREE.Group(), motion = CORE.body(); let skin = paint; const colors = figure.attributes.color.clone(); Object.assign(motion, { grounded: 1, wasGrounded: 1, sinceShot: 9, lastShot: 9 });
+  const shapes = ARMS.map((_, n) => { const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(figure.attributes)) g.setAttribute(n, n === "color" ? colors : a); return g.setIndex(figure.wearing(n, 0, 0)); });
   if (colored) { skin = paint.clone(); skin.onBeforeCompile = paint.onBeforeCompile; skin.customProgramCacheKey = paint.customProgramCacheKey; }
   const bones = new THREE.Skeleton(JOINTS.map(() => new THREE.Bone()), JOINTS.map(() => new THREE.Matrix4()));
   bones.update = () => { bones.boneMatrices.set(motion.joints()); if (bones.boneTexture) bones.boneTexture.needsUpdate = true; };
   const meshes = [skin, ink.outline].map(look => new THREE.SkinnedMesh(shapes[0], look)); for (const m of meshes) { m.bindMode = "detached"; m.bind(bones, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 2.2); m.castShadow = m.receiveShadow = m.material === skin; body.add(m); }
   const muzzle = new THREE.Object3D(); muzzle.matrixAutoUpdate = false; body.add(muzzle);
   const flash = new THREE.Mesh(starShape, starPaint); flash.visible = false; muzzle.add(flash);
-  const color = new THREE.Color(), dye = hex => { color.setHex(hex); const c = colors; figure.joint.forEach((j, i) => { if (WORN.includes(j)) c.setXYZ(i, color.r, color.g, color.b); }); c.needsUpdate = true; };
+  const color = new THREE.Color(), legs = new THREE.Color(), out = { body, tall: 0 };
+  out.wear = (o, spare) => { // spare: the shirt of someone who has not chosen one
+    color.setHex(o.shirt ? LOOK.players[o.shirt - 1] : spare); legs.setHex(LOOK.trousers[o.trousers]);
+    figure.role.forEach((r, i) => { if (r) { const c = r === 1 ? color : legs; colors.setXYZ(i, c.r, c.g, c.b); } }); colors.needsUpdate = true;
+    shapes.forEach((g, n) => g.setIndex(figure.wearing(n, o.hat, o.face))); out.tall = Math.max(0, ...LOOK.hats[o.hat].parts.map(b => b.y + b.h / 2 - 0.32));
+  };
   const step = (dt, x, y, z) => { // one frame: Blood moves the joints, this puts the body in its place
     motion.step(dt); if (meshes[0].geometry !== shapes[motion.gun]) for (const m of meshes) m.geometry = shapes[motion.gun]; body.position.set(x, y, z); body.rotation.y = motion.facing; muzzle.matrix.fromArray(motion.joints(), (12 + motion.gun * 3) * 16).multiply(AT_MUZZLE[motion.gun]); muzzle.matrixWorldNeedsUpdate = true;
     const lit = motion.sinceShot < 0.045; if (lit && !flash.visible) { flash.rotation.z = Math.random() * 6; flash.scale.setScalar((motion.gun ? 1.3 : 0.8) + Math.random() * 0.5); } flash.visible = lit;
   };
-  return { body, motion, muzzle, flash, step, dye, shirt: { color, emissive: skin.emissive } };
+  return Object.assign(out, { motion, muzzle, flash, step, shirt: { color, emissive: skin.emissive } });
 }
 const me = person(false), { body, muzzle, flash } = me; scene.add(body);
+// What you wear: four choices, sent along with every position in 13 spare bits.
+const outfit = { shirt: 0, trousers: 0, hat: 0, face: 0 }, CHOICES = { shirt: LOOK.players.length + 1, trousers: LOOK.trousers.length, hat: LOOK.hats.length, face: LOOK.faces.length };
+try { const o = JSON.parse(localStorage.getItem("shooter-outfit")) ?? {}; for (const k in outfit) if (Number.isInteger(o[k]) && o[k] >= 0 && o[k] < CHOICES[k]) outfit[k] = o[k]; } catch {}
+const dress = () => me.wear(outfit, 0xffffff); dress();
+function wear(kind, n) { outfit[kind] = n; dress(); try { localStorage.setItem("shooter-outfit", JSON.stringify(outfit)); } catch {} redraw = true; if (online.on) { sendState(); board(); } }
 const others = OTHERS({ scene, person, walk: walkOther, ink });
 
 // ---------------------------------------------------------------- targets
@@ -160,7 +173,7 @@ function damage(t, { zones, far, top, at }, gun) {
   }
   t.flash = 0.08; t.move.struck = isHead ? 2 : 1; t.health = CORE.practiceHit(t.health, amount); hud.pop(at, Math.round(amount), top);
   const down = t.health <= 0;
-  if (down) { t.dead = T.target.respawnTime; hud.eliminated(YOU, { name: "a target" }, ARMS[gun].name, isHead); hud.victory("a target"); }
+  if (down) { t.dead = T.target.respawnTime; hud.eliminated(YOU, { name: "a target" }, gun, isHead); hud.victory({ name: "a target" }); }
   marker.life = down ? 0.35 : 0.16; marker.kind = down ? "down" : kind;
   sound.hit(isHead, down);
 }
@@ -420,7 +433,7 @@ function listArms() { // which weapons there are, for a moment
   $("arms").replaceChildren(...ARMS.map((a, i) => { const c = document.createElement(i === rifle.gun ? "b" : "span"); c.textContent = `${i + 1} ${a.name}`; return c; }));
   $("arms").classList.add("on"); clearTimeout(armsTimer); armsTimer = setTimeout(() => $("arms").classList.remove("on"), 3500);
 }
-function say(text, seconds) { clearTimeout(tipTimer); $("tip").textContent = text; $("tip").hidden = !text; if (seconds) tipTimer = setTimeout(() => $("tip").hidden = true, seconds * 1000); }
+function say(text, seconds) { clearTimeout(tipTimer); $("tip").replaceChildren(...[text].flat()); $("tip").hidden = !text; if (seconds) tipTimer = setTimeout(() => $("tip").hidden = true, seconds * 1000); }
 const setSpeed = v => { sliders[0](clamp(v, 0.2, 4)); return look.speed.toFixed(2); };
 
 // Matching: one comfortable swipe of the mouse becomes half a turn, whatever mouse it is.
@@ -436,22 +449,22 @@ function endMatch() {
 
 // ---------------------------------------------------------------- online play
 const FIRST_TO = T.versus.firstTo, ARENAS = 30, SEND = 1 / 30;
-const SPAWNS = [[0, 25, 0], [-26, 22, -0.6], [26, 24, 0.6], [-27, -4, -1.57], [27, 2, 1.57], [-24, -26, -2.4], [25, -27, 2.4], [0, -28, 3.14], [13, -27, 3.14]].map(([x, z, yaw]) => ({ x, y: 0, z, yaw }));
+const SPAWNS = CORE.spawns.map(({ x, z }) => ({ x, y: 0, z, yaw: Math.atan2(x, z) })); // facing the middle
 function openSpawn() { // the spot furthest from everybody else
   let best = SPAWNS[0], most = -1;
   for (const s of SPAWNS) {
-    let d = 60; for (const o of others.list) if (!o.away) d = Math.min(d, Math.hypot(o.x - s.x, o.z - s.z));
+    let d = 50; for (const o of others.list) if (!o.away) d = Math.min(d, Math.hypot(o.x - s.x, o.z - s.z));
     d += Math.random() * 6; if (d > most) { most = d; best = s; }
   }
   return best;
 }
-const sendState = () => { if (online.on) NET.state(others.pack({ away: !playing, dead: online.dead > 0, crouched: player.crouched, aiming: input.aim, grounded: player.grounded, reloading: rifle.reload > 0, sprinting: player.sprinting, safe: online.safe > 0, gun: rifle.gun, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: look.yaw, pitch: look.pitch, health: online.health, downs: online.downs, deaths: online.deaths, round: online.round })); };
-const YOU = { name: "You", self: true }, personOf = id => { if (id === NET.me) return YOU; const o = others.find(id); return o ? { name: o.peer.name, color: colorOf(o) } : { name: "Someone" }; };
-const colorOf = o => "#" + o.p.shirt.color.getHexString(), armName = n => ARMS[n]?.name ?? "";
+const sendState = () => { if (online.on) NET.state(others.pack({ away: !playing, dead: online.dead > 0, crouched: player.crouched, aiming: input.aim, grounded: player.grounded, reloading: rifle.reload > 0, sprinting: player.sprinting, safe: online.safe > 0, gun: rifle.gun, outfit, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: look.yaw, pitch: look.pitch, health: online.health, downs: online.downs, deaths: online.deaths, round: online.round })); };
+const YOU = { name: "You", self: true, color: "#b03c08" }, personOf = id => { if (id === NET.me) return YOU; const o = others.find(id); return o ? { name: o.peer.name, color: colorOf(o) } : { name: "Someone" }; };
+const colorOf = o => "#" + o.p.shirt.color.getHexString();
 function hurt(from, e) {
   const o = others.find(from), zones = Array.isArray(e.z) ? [0, 1, 2].map(i => Number(e.z[i])) : null, now = playing && o && zones ? CORE.match.hurt(o.slot, Number(e.w), zones, Number(e.d)) : 0; if (!now) return;
   sound.hurt(); sting = 0.1; hud.shotFrom(o); if (now < 2) return;
-  const isHead = zones[0] > 0; player.jumpWait = 0; if ($("switch").checked) input.aim = false; sound.fall(); say(`${WORDS.tidy(o.peer.name)} eliminated you`, 2.8); hud.eliminated(personOf(from), YOU, armName(e.w), isHead);
+  const isHead = zones[0] > 0; player.jumpWait = 0; if ($("switch").checked) input.aim = false; sound.fall(); say([hud.who(personOf(from)), " eliminated you"], 2.8); hud.eliminated(personOf(from), YOU, Number(e.w), isHead);
   NET.tellAll({ k: "down", by: from, w: Number(e.w), h: isHead ? 1 : 0 }); sendState();
 }
 function onEvent(peer, e) {
@@ -461,10 +474,10 @@ function onEvent(peer, e) {
     o.heard = o.heard.filter(t => now - t < 6000); if (o.heard.length >= 4) return; o.heard.push(now); hud.said(personOf(peer.id), text); sound.chat(); return; // four messages in six seconds is plenty
   }
   else if (e.k === "down") {
-    hud.eliminated(personOf(e.by), personOf(peer.id), armName(e.w), !!e.h);
+    hud.eliminated(personOf(e.by), personOf(peer.id), Number(e.w), !!e.h);
     if (e.by !== NET.me) return;
     const now = CORE.match.scored(); if (!now) return;
-    marker.life = 0.35; marker.kind = "down"; sound.hit(!!e.h, true); hud.victory(peer.name);
+    marker.life = 0.35; marker.kind = "down"; sound.hit(!!e.h, true); hud.victory(personOf(peer.id));
     if (now === 2) {
       const results = [{ downs: online.downs, deaths: online.deaths }, ...others.list.map(o => ({ downs: Math.min(o.downs, FIRST_TO - 1), deaths: o.deaths }))].map((p, i) => ({ name: "Player " + (i + 1), ...p })); // the log is public, so names stay out
       NET.tellAll({ k: "win", r: online.round }); NET.log(online.round, results); finish("You win the round");
@@ -503,7 +516,7 @@ function updateOnline(dt) {
 }
 // The scores, top right, folded away until you press Tab.
 function board() {
-  const mine = { name: versus() ? NET.name + " (you)" : "You", downs: versus() ? online.downs : score.downs, deaths: online.deaths, ping: "" };
+  const mine = { name: versus() ? NET.name + " (you)" : "You", color: YOU.color, downs: versus() ? online.downs : score.downs, deaths: online.deaths, ping: "" };
   if (!versus()) hud.scores([mine], score.shots ? `${Math.round(100 * score.hits / score.shots)}% of your shots hit` : "");
   else hud.scores([mine, ...others.list.map(o => ({ name: o.peer.name, color: colorOf(o), downs: o.downs, deaths: o.deaths, ping: o.peer.ping ? Math.round(o.peer.ping) + " ms" : "" }))].sort((a, b) => b.downs - a.downs), `First to ${FIRST_TO} wins`);
   hud.people(others.list.map(o => ({ id: o.id, name: o.peer.name, color: colorOf(o) }))); roomText();
@@ -519,22 +532,22 @@ function showOnline() {
   $("friends").hidden = !NET.available(); board();
 }
 // Arenas fill up in order, so people meet instead of each waiting alone. A full one sends you on to the next.
-// Players only meet others with the same rules: raise the number in "v2arena" whenever health, weapons or messages change.
+// Players only meet others with the same rules: raise the number in "v3arena" whenever the map, health, weapons or messages change.
 async function goOnline(arena = 1) {
   if (!NET.available() || online.on) return;
   online.on = true; online.arena = arena; online.paused = performance.now(); clearTimeout(online.retry); CORE.match.enter(1);
   const met = p => {
     others.add(p); if (others.list.length === 1) { CORE.match.resume(); freshStart(); showOnline(); }
-    hud.note(p.name + " joined"); board(); sendState();
+    hud.note(personOf(p.id), " joined"); board(); sendState();
   };
   const left = p => {
-    others.remove(p); if (!online.on) return;
-    hud.note(p.name + " left");
+    const who = personOf(p.id); others.remove(p); if (!online.on) return;
+    hud.note(who, " left");
     if (!others.list.length) { CORE.match.enter(0); showOnline(); if (!playing) redraw = true; } board();
   };
   const tick = () => { board(); if (!playing) { sendState(); if (performance.now() - online.paused > T.versus.idleLimit * 1000) offline("You were away for a while, so your place went to someone else. Press Play to join again."); } };
   const full = () => { online.on = false; if (arena < ARENAS) goOnline(arena + 1); else offline("Every arena is full. Practise for now."); };
-  try { await NET.join("v2arena" + arena, nameField.value, { joined: met, left, state: onState, shot: onShot, event: onEvent, tick, full, failed: offline }); if (online.on) online.told = false; roomText(); }
+  try { await NET.join("v3arena" + arena, nameField.value, { joined: met, left, state: onState, shot: onShot, event: onEvent, tick, full, failed: offline }); if (online.on) online.told = false; roomText(); }
   catch (e) { offline("Could not reach other players. Practise for now."); }
 }
 function offline(why = "") {
@@ -593,12 +606,12 @@ function warmUp() {
 try { CORE.changeGun(Number(localStorage.getItem("shooter-gun") ?? 0)); CORE.refill(); } catch {}
 const home = HOME({ sun, scene, camera, renderer, ink, paint, me, held: () => rifle.gun, take: takeGun, items: ARMS.map((a, i) => {
   const g = T.guns[i]; return { name: a.name, parts: [...a.body, ...a.clip, ...a.slide], state: () => a.about, about: `${g.pellets > 1 ? g.pellets + " pellets: head" : "Head"} ${g.head}, body ${g.body}, legs ${g.legs}${g.pellets > 1 ? " each" : ""}`, turn: -1.95, height: 1.1, zoom: i === 2 ? 0.92 : 0.78 };
-}) });
+}), outfit, wear });
 if (NET.available() && NET.relay.on) NET.findRelay(); // ask early, so Play does not wait for it
 respawn(); resize(); updateTargets(0); warmUp(); home.enter();
 $("play").disabled = $("match").disabled = false; $("play").textContent = "Play"; showOnline();
 requestAnimationFrame(frame);
-window.game = { player, look, rifle, score, targets, input, update, respawn, renderer, setPlaying, quality, trace, lookBy, camera, home, body, online, others, SPAWNS, goOnline, versus, foes, hud, takeGun, showShot }; // handle for testing in the console
+window.game = { player, look, rifle, score, targets, input, update, respawn, renderer, setPlaying, quality, trace, lookBy, camera, home, body, online, others, SPAWNS, goOnline, versus, foes, hud, takeGun, showShot, outfit, wear }; // handle for testing in the console
 try { sessionStorage.removeItem("shooter-again"); } catch {}
 }).catch(e => {
   // Opened in the seconds while an update goes live, old and new files can mix. One reload cures that.

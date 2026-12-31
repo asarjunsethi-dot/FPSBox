@@ -2,6 +2,25 @@
 
 Newest first.
 
+## 31 December 2026: a larger map, sniper towers, clothes
+
+- The map grew from 60 by 60 to 92 by 92 metres, 2.4 times the ground. The middle is as it was. Round it are new:
+  - two sniper towers, 8 metres high, in opposite corners, with a ramp winding round each. The top has a wall to crouch behind, and each tower can see the other;
+  - two lookouts, 4 metres high, each with a ramp;
+  - two tunnels only 1.3 metres high, so you have to crouch, and a bunker with slits to shoot through and holes to crawl through;
+  - trenches of low walls in one corner, and more cover all the way round.
+- Shotgun: full damage up to 5 metres instead of 8, almost none beyond 14 instead of 26. Average seconds to win in the Blood simulation: 0.67 at 8 metres, 2.86 at 12, 18 at 18.
+- Sniper: about twice the kick. It throws the view up, then mostly settles back.
+- Colours in the lists: each name has the colour of that player's shirt, darkened so it reads well, you are always orange, and each weapon has its own marker colour.
+- Home screen: icons for settings, shop, weapons and character. The shop is empty for now.
+- Character: 8 shirts, 5 trousers, 5 hats and 4 faces. Others see them too, in 13 spare bits of the message that was sent anyway. Hats are not part of the hit zones. Someone who keeps the white shirt is still shown in a colour to the others, because white is hard to see on paper.
+- Players now appear in one of the 12 places at least 50 metres from everyone, if there is one, chosen by chance.
+- Cost: one frame takes about 10 percent longer to draw on the slow test machine. The game rules still take 0.1 milliseconds.
+- Tests: 24 in Blood, which also climb both towers and crawl through both tunnels, and 43 online checks direct and 43 relayed.
+
+![The map](docs/screenshots/map.png)
+![Shop and character](docs/screenshots/character.png)
+
 ## 31 December 2026: mute, language filter, crosshair and aiming
 
 - Mute: every player in your arena is listed in the settings with a mute button. Or write `/mute name` and `/unmute name` in the chat. It lasts until that player reloads the page, because there are no accounts to recognise them by.

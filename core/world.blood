@@ -29,26 +29,37 @@ fn solid(x: f64, y: f64, z: f64, w: f64, h: f64, d: f64, climbs: f64) -> Solid {
     }
 }
 
-pub fn solid_count() -> u64 { BOXES.len() + STAIR_STEPS + RAMPS.len() }
+/// A piece and what it is made of.
+@derive(Copy)
+pub struct Piece { pub solid: Solid, pub made: f64 }
 
-/// Fill the caller's list, in the order the pieces are drawn: boxes, stairs, ramps.
-pub fn build_solids(mut out: [Solid]) {
-    let n: u64 = 0
-    for i in 0..BOXES.len() {
-        let b = BOXES[i]
-        out[n] = solid(b[0], b[1], b[2], b[3], b[4], b[5], 0.0)
-        n += 1
-    }
+/// A row of map.blood, moved by x and z.
+fn placed(b: [f64; 7], x: f64, z: f64, climbs: f64, made: f64) -> Piece {
+    Piece { solid: solid(b[0] + x, b[1], b[2] + z, b[3], b[4], b[5], climbs), made: made }
+}
+
+/// Everything in the arena, in the order it is drawn. The ground comes first.
+pub fn pieces() -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    for i in 0..BOXES.len() { out.push(placed(BOXES[i], 0.0, 0.0, 0.0, BOXES[i][6])) }
     for i in 0..STAIR_STEPS {
         let k = i.to_f64()
-        out[n] = solid(STAIRS[0], 0.0, STAIRS[1] + STAIRS[4] * (k + 0.5), STAIRS[2], STAIRS[3] * (k + 1.0), STAIRS[4], 0.0)
-        n += 1
+        out.push(Piece { solid: solid(STAIRS[0], 0.0, STAIRS[1] + STAIRS[4] * (k + 0.5), STAIRS[2], STAIRS[3] * (k + 1.0), STAIRS[4], 0.0), made: 5.0 })
     }
-    for i in 0..RAMPS.len() {
-        let b = RAMPS[i]
-        out[n] = solid(b[0], b[1], b[2], b[3], b[4], b[5], 1.0)
-        n += 1
+    for i in 0..RAMPS.len() { out.push(placed(RAMPS[i], 0.0, 0.0, RAMPS[i][6], 5.0)) }
+    for t in 0..TOWERS.len() {
+        for i in 0..TOWER_BOXES.len() { out.push(placed(TOWER_BOXES[i], TOWERS[t][0], TOWERS[t][1], 0.0, TOWER_BOXES[i][6])) }
+        for i in 0..TOWER_RAMPS.len() { out.push(placed(TOWER_RAMPS[i], TOWERS[t][0], TOWERS[t][1], TOWER_RAMPS[i][6], 5.0)) }
     }
+    out
+}
+
+pub fn solid_count() -> u64 { pieces().len() }
+
+/// Fill the caller's list.
+pub fn build_solids(mut out: [Solid]) {
+    let all = pieces()
+    for i in 0..all.len() { out[i] = all[i].solid }
 }
 
 /// Height of the upper surface at a point. Points outside are held to the edge.
@@ -196,6 +207,16 @@ test "you can stand at the start, and the walls stop you" {
     let solids = Vec.filled<Solid>(solid_count(), solid(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
     build_solids(mut solids)
     assert !blocked(solids, 0.0, 0.0, 25.0, 0.35, 1.8, 0.45)
-    assert blocked(solids, 30.5, 0.0, 0.0, 0.35, 1.8, 0.45)
+    assert blocked(solids, 46.5, 0.0, 0.0, 0.35, 1.8, 0.45)
     assert ground_at(solids, 0.0, 0.0, 25.0, 0.35, 0.45) == 0.0
+}
+
+test "every place where someone appears is open ground" {
+    let solids = Vec.filled<Solid>(solid_count(), solid(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+    build_solids(mut solids)
+    for s in spawn_spots() { assert !blocked(solids, s.x, 0.0, s.z, 0.6, 1.8, 0.1) }
+    for t in target_spots() {
+        assert !blocked(solids, t.x - t.patrol, t.y, t.z, 0.3, 1.8, 0.1) && !blocked(solids, t.x + t.patrol, t.y, t.z, 0.3, 1.8, 0.1)
+        assert ground_at(solids, t.x, t.y, t.z, 0.3, 0.1) == t.y
+    }
 }

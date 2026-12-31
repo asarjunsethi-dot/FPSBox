@@ -6,6 +6,7 @@ A third person shooter drawn entirely in pencil, played in the browser. Press Pl
 
 ![Home screen](docs/screenshots/home.png)
 ![Online play](docs/screenshots/online-play.png)
+![The map](docs/screenshots/map.png)
 ![The three weapons](docs/screenshots/weapons.png)
 ![Running, jumping, crouched walk, reloading, falling](docs/screenshots/moves.png)
 
@@ -30,7 +31,7 @@ Good to know:
 - Players never see each other's internet address: everything between them goes through Cloudflare's relay. If the relay fails, messages go through Supabase; the game never falls back to a direct line.
 - Each browser reports its own results, so a determined cheat could lie. That is fine for casual play, not for ranked play or prizes.
 - Chat goes straight to the players in your arena and is not stored. Bad language is hidden on each player's own screen (`public/js/words.js`, English only), and players can be muted. Both are in the settings, and chat can be switched off there.
-- When health, weapons or messages change, raise the number in `v2arena` in `public/js/game.js`, so old and new versions never meet.
+- When the map, health, weapons or messages change, raise the number in `v3arena` in `public/js/game.js`, so old and new versions never meet.
 - The game log is public, so it says "Player 1", not real names. The winner is always Player 1.
 
 ## Connect it

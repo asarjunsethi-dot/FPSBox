@@ -584,14 +584,14 @@ pub fn core_trace(solids: [Solid], foes: [Foe], mut s: State, x: f64, y: f64, z:
 pub fn core_spread(s: State) -> f64 { spread(s) + fan(s) * 0.9 }
 
 @derive(std.Json)
-struct Facts { tuning: Tuning, look: Look, targets: Vec<TargetSpot>, state: State, landing: Landing, score: Match, body: Body, dummy: Dummy }
+struct Facts { tuning: Tuning, look: Look, targets: Vec<TargetSpot>, spawns: Vec<SpawnSpot>, state: State, landing: Landing, score: Match, body: Body, dummy: Dummy }
 
 /// The numbers the browser also needs, as text, so they are written down in one place only.
 /// Called with every field of the state and the match set to its own position, it also tells the browser which field is where.
 /// Returns the length, or 0 if it does not fit.
 @export("core_facts")
 pub fn core_facts(places: State, landing: Landing, score: Match, body: Body, dummy: Dummy, mut out: [u8]) -> u32 {
-    let text = std.json.encode(Facts { tuning: tuning(), look: look(), targets: target_spots(), state: places, landing: landing, score: score, body: body, dummy: dummy })
+    let text = std.json.encode(Facts { tuning: tuning(), look: look(), targets: target_spots(), spawns: spawn_spots(), state: places, landing: landing, score: score, body: body, dummy: dummy })
     if text.len() > out.len() { return 0 }
     for i in 0..text.len() { out[i] = text.byte(i) }
     text.len().to_u32()
