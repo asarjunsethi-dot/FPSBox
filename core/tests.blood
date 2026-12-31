@@ -16,7 +16,7 @@ fn standing(x: f64, z: f64) -> State {
         jump_wait: 0.0, sprinting: 0.0, step_lag: 0.0,
         yaw: 0.0, pitch: 0.0, side: 1.0, aim: 0.0, dist: c.distance, shoulder: c.shoulder, fov: c.fov, pivot_y: c.stand_pivot,
         settle: 0.0, settle_yaw: 0.0, kick: 0.0, kick_yaw: 0.0, smooth: 0.0, turn: 0.0, tilt: 0.0,
-        follow_x: x, follow_z: z, reach: c.shoulder,
+        follow_x: x, follow_z: z, reach: c.shoulder, punch: 0.0,
         gun: 0.0, ammo_0: 30.0, ammo_1: 6.0, ammo_2: 5.0, wait_0: 0.0, wait_1: 0.0, wait_2: 0.0, ammo: 30.0, cooldown: 0.0, reload: 0.0, bloom: 0.0, since_shot: 9.0, burst: 0.0, click: 0.0,
         pivot_x: 0.0, pivot_height: 0.0, pivot_z: 0.0, eye_x: 0.0, eye_y: 0.0, eye_z: 0.0,
         fired: 0.0, end_x: 0.0, end_y: 0.0, end_z: 0.0, nx: 0.0, ny: 0.0, nz: 0.0, struck: 0.0, zone: 0.0, obstructed: 0.0,
@@ -272,4 +272,24 @@ test "a dummy that falls gets up again" {
     d.dead = 0.0
     for _i in 0..120u64 { core_dummy(mut d, TICK, mut out) }
     assert d.fall == 0.0 && size(d.grow - 1.0) < 0.02 && size(d.x) <= 2.0
+}
+
+test "aiming is ready within a quarter of a second, and a shot shakes the view but not the aim" {
+    let landed = empty_landings()
+    for w in 0..GUNS {
+        let g = gun(w.to_f64())
+        let s = standing(0.0, 25.0)
+        s.gun = w.to_f64()
+        refill(mut s)
+        s.want_aim = 1.0
+        for _i in 0..30 { move_camera([], mut s, TICK) }
+        assert s.aim > 0.95 && size(s.fov - g.aim_fov) < 3.0
+        let yaw = s.yaw
+        let pitch = s.pitch
+        s.want_fire = 1.0
+        work_rifle([], [], mut s, TICK, 0.5, 0.0, mut landed)
+        assert s.fired > 0.0 && s.punch > 0.0 && s.yaw == yaw && s.pitch == pitch
+        for _i in 0..60 { move_camera([], mut s, TICK) }
+        assert s.punch < 0.01
+    }
 }

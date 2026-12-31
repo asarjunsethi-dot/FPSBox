@@ -29,7 +29,7 @@ Finished rounds are saved in Supabase. A daily job copies them to `logs/rounds.j
 Good to know:
 - Players never see each other's internet address: everything between them goes through Cloudflare's relay. If the relay fails, messages go through Supabase; the game never falls back to a direct line.
 - Each browser reports its own results, so a determined cheat could lie. That is fine for casual play, not for ranked play or prizes.
-- Chat goes straight to the players in your arena and is not stored or filtered. It can be switched off in the settings.
+- Chat goes straight to the players in your arena and is not stored. Bad language is hidden on each player's own screen (`public/js/words.js`, English only), and players can be muted. Both are in the settings, and chat can be switched off there.
 - When health, weapons or messages change, raise the number in `v2arena` in `public/js/game.js`, so old and new versions never meet.
 - The game log is public, so it says "Player 1", not real names. The winner is always Player 1.
 
@@ -78,6 +78,7 @@ Real browsers play each other, once directly and once relayed. `node tests/relay
 | `public/js/net.js` | Rooms and messages |
 | `public/js/others.js` | Drawing the other players smoothly |
 | `public/js/hud.js` | Health, scores, eliminations, chat and damage numbers |
+| `public/js/words.js` | Hides bad language |
 | `public/js/home.js` | Home screen |
 | `public/fonts/` | Cabin Sketch and Patrick Hand, with their open licences |
 | `relay/worker.js` | Runs on Cloudflare and hands out short passes for the relay |

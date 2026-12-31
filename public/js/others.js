@@ -67,7 +67,7 @@ const OTHERS = ({ scene, person, walk, ink }) => {
       if (dt > 0) { const e = Math.min(1, dt * 14), far = Math.hypot(o.x - ox, o.z - oz) > 2; o.vx += ((far ? 0 : (o.x - ox) / dt) - o.vx) * e; o.vz += ((far ? 0 : (o.z - oz) / dt) - o.vz) * e; o.vy += ((far || o.grounded ? 0 : (o.y - oy) / dt) - o.vy) * e; }
       o.k += ((o.crouched ? 1.15 / 1.8 : 1) - o.k) * Math.min(1, dt * 14); o.sinceShot += dt; o.flash = Math.max(0, o.flash - dt);
       walk(o, dt);
-      const name = o.peer.name; if (o.tagName !== name || !o.tag) { dropTag(o); o.tag = tag(o.tagName = name); o.p.body.add(o.tag); }
+      const name = WORDS.tidy(o.peer.name); if (o.tagName !== name || !o.tag) { dropTag(o); o.tag = tag(o.tagName = name); o.p.body.add(o.tag); }
       // health above the head. A hit of yours shows at once, before their answer is back.
       const far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z); if (now > o.guessed) o.guess = o.health;
       o.meter.group.visible = o.tag.visible = !o.fallen; o.meter.group.position.y = 0.17 + 1.8 * o.k; o.meter.set(Math.min(o.health, o.guess) / FULL); o.meter.size(far); o.tag.scale.set(1.5, 0.28, 1).multiplyScalar(o.meter.group.scale.x); o.tag.position.y = o.meter.group.position.y + 0.21 * o.meter.group.scale.x;

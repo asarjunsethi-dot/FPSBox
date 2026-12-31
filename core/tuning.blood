@@ -48,7 +48,6 @@ pub struct CameraTuning {
     pub aim_follow: f64 = 40.0
     pub step_follow: f64 = 10.0
     pub zoom_rate: f64 = 10.0
-    pub aim_zoom_rate: f64 = 14.0
     pub push_rate: f64 = 28.0
     pub return_rate: f64 = 5.0
 }
@@ -63,7 +62,7 @@ const WHISKERS: [[f64; 2]; 8] = [
 pub struct ShotTuning {
     pub range: f64 = 200.0
     /// A click just before the gun is ready still fires.
-    pub click_buffer: f64 = 0.12
+    pub click_buffer: f64 = 0.2
     /// A little forgiveness round each target.
     pub hit_padding: f64 = 0.03
     pub crouch_spread: f64 = 0.7
@@ -114,9 +113,12 @@ pub struct Gun {
     pub recoil_side: f64 = 0.0028
     /// The view while aiming.
     pub aim_fov: f64 = 46.0
-    pub aim_distance: f64 = 1.9
-    pub aim_shoulder: f64 = 0.5
-    pub aim_sensitivity: f64 = 0.6
+    pub aim_distance: f64 = 2.0
+    pub aim_shoulder: f64 = 0.64
+    /// How quickly it comes up to the eye. Higher is quicker.
+    pub aim_rate: f64 = 22.0
+    /// Degrees the view jumps open with each shot. Only for the eye: it never moves the aim.
+    pub punch: f64 = 0.35
     /// How hard it shoves the body.
     pub shove: f64 = 33.0
     /// Shots believed from one player at once. More come in only as fast as the weapon fires.
@@ -129,13 +131,13 @@ pub fn gun(i: f64) -> Gun {
     if i == 1.0 {
         return Gun {
             magazine: 6.0, shots_per_second: 1.5, reload_time: 2.2, draw_time: 0.5, head: 26.0, body: 18.0, legs: 12.0, near: 8.0, far: 26.0, least: 0.35,
-            pellets: 10.0, pellet_spread: 0.042, hip_spread: 0.012, aim_spread: 0.004, recoil_up: 0.034, recoil_side: 0.006, aim_fov: 54.0, aim_sensitivity: 0.7, shove: 60.0, trust: 2.0,
+            pellets: 10.0, pellet_spread: 0.042, hip_spread: 0.012, aim_spread: 0.004, recoil_up: 0.034, recoil_side: 0.006, aim_fov: 54.0, aim_rate: 20.0, punch: 2.4, shove: 60.0, trust: 2.0,
         }
     }
     if i == 2.0 {
         return Gun {
             magazine: 5.0, shots_per_second: 0.8, reload_time: 2.6, draw_time: 0.6, head: 220.0, body: 120.0, legs: 75.0, near: 200.0, far: 201.0, least: 1.0,
-            hip_spread: 0.05, aim_spread: 0.0, move_spread: 0.03, air_spread: 0.07, recoil_up: 0.04, recoil_side: 0.004, aim_fov: 18.0, aim_distance: 0.05, aim_shoulder: 0.1, aim_sensitivity: 0.26, shove: 66.0, trust: 2.0,
+            hip_spread: 0.05, aim_spread: 0.0, move_spread: 0.03, air_spread: 0.07, recoil_up: 0.04, recoil_side: 0.004, aim_fov: 18.0, aim_distance: 0.05, aim_shoulder: 0.1, aim_rate: 14.0, punch: 2.8, shove: 66.0, trust: 2.0,
         }
     }
     Gun {}

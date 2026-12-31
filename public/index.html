@@ -12,7 +12,7 @@
 @font-face{font-family:Hand;src:url(fonts/patrick-hand-latin-400-normal.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Hand;src:url(fonts/patrick-hand-latin-ext-400-normal.woff2) format("woff2");font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB}
 /* paper, pencil and one orange crayon. --crayon, --red and --shade are real strokes, made by js/ink.js */
-:root{color-scheme:light;--ink:#35353a;--paper:#f8f6f0;--hot:#b03c08;--crayon:linear-gradient(#f6b48e,#f6b48e);--red:none;--shade:none;
+:root{color-scheme:light;--aim:#35353a;--size:1;--ink:#35353a;--paper:#f8f6f0;--hot:#b03c08;--crayon:linear-gradient(#f6b48e,#f6b48e);--red:none;--shade:none;
 --frame:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.6' d='M5 8C35 5 80 7 115 5C113 40 116 80 114 114C80 116 40 113 7 115C5 80 8 40 6 3'/%3E%3Cpath stroke-width='1.5' opacity='.65' d='M3 6C40 9 85 4 117 8M116 4C118 45 113 85 116 117M118 113C80 112 45 117 4 113M8 117C4 85 7 45 4 6'/%3E%3C/g%3E%3C/svg%3E");--rule:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 300 10'%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5C60 2 110 7 170 4S270 3 298 6'/%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.1' opacity='.6' d='M6 7C90 4 200 8 294 4'/%3E%3C/svg%3E");--side:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 12 600'%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.4' d='M5 0C3 90 8 200 5 300S4 520 6 600'/%3E%3Cpath fill='none' stroke='%2335353a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.2' opacity='.6' d='M8 0C6 150 3 260 8 400S5 540 4 600'/%3E%3C/svg%3E");--knob:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%23f0793a'/%3E%3Cpath fill='none' stroke='%2335353a' stroke-width='2.6' stroke-linecap='round' d='M8 7C16 1 28 6 28 16S18 30 10 27S2 12 11 5'/%3E%3C/svg%3E")}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden}
@@ -75,12 +75,23 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0}d
 #scope{position:absolute;left:50%;top:50%;width:84vmin;height:84vmin;margin:-42vmin;border:3px solid var(--ink);border-radius:50%;box-shadow:0 0 0 100vmax #f8f6f0f0;display:none;background:linear-gradient(var(--ink),var(--ink)) center/1.5px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) center/100% 1.5px no-repeat}#scope.on{display:block}
 #hud #cross.away{display:none}
 #cross,#marker{position:absolute;left:50%;top:50%}
-#cross i{position:absolute;background:var(--ink);box-shadow:0 0 0 1.5px var(--paper);border-radius:2px}
+#cross i{position:absolute;background:var(--aim);box-shadow:0 0 0 1.5px var(--paper);border-radius:2px}
 #cross.off{opacity:.3}#cross.on i{background:#d23c28}#gun.low #ammo{color:#c22a16}
 #hurt{position:absolute;inset:0;opacity:0;transition:opacity .35s;background:var(--red) center/256px;-webkit-mask-image:radial-gradient(ellipse at center,transparent 48%,#000 100%);mask-image:radial-gradient(ellipse at center,transparent 48%,#000 100%)}#hurt.on{opacity:1;transition:none}
-#cross i:nth-child(1){width:2.5px;height:10px;left:-1.25px;bottom:0;transform:translateY(calc(-1*var(--gap))) rotate(3deg)}#cross i:nth-child(2){width:2.5px;height:10px;left:-1.25px;top:0;transform:translateY(var(--gap)) rotate(-3deg)}
-#cross i:nth-child(3){height:2.5px;width:10px;top:-1.25px;right:0;transform:translateX(calc(-1*var(--gap))) rotate(-3deg)}#cross i:nth-child(4){height:2.5px;width:10px;top:-1.25px;left:0;transform:translateX(var(--gap)) rotate(3deg)}
-#cross i:nth-child(5){width:3px;height:3px;left:-1.5px;top:-1.5px}
+#cross{--l:calc(10px*var(--size));--t:calc(2.5px*var(--size));--h:calc(var(--t)/-2)}
+#cross i:nth-child(1),#cross i:nth-child(2){width:var(--t);height:var(--l);left:var(--h)}#cross i:nth-child(3),#cross i:nth-child(4){height:var(--t);width:var(--l);top:var(--h)}
+#cross i:nth-child(1){bottom:0;transform:translateY(calc(-1*var(--gap)))}#cross i:nth-child(2){top:0;transform:translateY(var(--gap))}#cross i:nth-child(3){right:0;transform:translateX(calc(-1*var(--gap)))}#cross i:nth-child(4){left:0;transform:translateX(var(--gap))}
+#cross i:nth-child(5){--d:calc(3.5px*var(--size));width:var(--d);height:var(--d);left:calc(var(--d)/-2);top:calc(var(--d)/-2);border-radius:50%}
+/* shotgun: the ring is where the pellets land. sniper: only the dot is sure, so aim down the scope */
+#cross u{display:none;position:absolute;width:calc(2*var(--gap));height:calc(2*var(--gap));left:calc(-1*var(--gap));top:calc(-1*var(--gap));border:var(--t) solid var(--aim);border-radius:50%;box-shadow:0 0 0 1.5px var(--paper),inset 0 0 0 1.5px var(--paper)}
+#cross.shotgun u{display:block}#cross.shotgun i:nth-child(-n+4){display:none}#cross.on u{border-color:#d23c28}#cross.sniper i:nth-child(-n+4){opacity:.45}
+#wait{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;transform:rotate(-90deg)}#ring{stroke:var(--aim);stroke-width:3;stroke-dasharray:100;opacity:0}
+#scope.hot{border-color:#d23c28}#scope.hot::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#d23c28}
+#from{position:absolute;left:50%;top:50%;width:260px;height:260px;margin:-130px;opacity:0}#from path{fill:#c22a16;stroke:var(--paper);stroke-width:1.5}
+#won{position:absolute;left:0;right:0;top:calc(50% + 120px);text-align:center;font-size:23px;color:#c22a16;opacity:0;transition:opacity .25s;text-shadow:0 0 3px var(--paper),0 0 3px var(--paper),0 0 3px var(--paper)}#won.on{opacity:1;transition:none}
+.row{display:flex;justify-content:space-between;align-items:center;min-height:44px}.here{margin-top:18px}
+#colour{display:flex;gap:10px}#colour button{width:34px;height:34px;border-radius:50%;background:var(--c);border:4px solid var(--paper);box-shadow:0 0 0 1.5px #35353a55}#colour button[aria-pressed=true]{box-shadow:0 0 0 3px var(--hot)}
+#people div{display:flex;justify-content:space-between;align-items:center;min-height:50px}#people .line{min-height:44px;min-width:104px}
 #marker{opacity:0;color:var(--ink);transform:rotate(45deg)}#marker.body,#marker.head,#marker.down{opacity:1}#marker.head{color:#d9560c}#marker.down{color:#c22a16}
 #marker::before,#marker::after{content:"";position:absolute;background:linear-gradient(90deg,currentColor 32%,transparent 32% 68%,currentColor 68%);width:40px;height:4px;left:-20px;top:-2px;filter:drop-shadow(0 0 1px var(--paper)) drop-shadow(0 0 1px var(--paper))}
 #marker::after{rotate:90deg}
@@ -93,7 +104,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0}d
 <body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
-  <div id="scope"></div><div id="cross"><i></i><i></i><i></i><i></i><i></i></div><div id="marker"></div><div id="blocked" hidden></div>
+  <div id="scope"></div><div id="cross"><i></i><i></i><i></i><i></i><i></i><u></u></div><svg id="wait" viewBox="0 0 64 64" aria-hidden="true"><circle id="ring" cx="32" cy="32" r="27" pathLength="100" stroke-dashoffset="100"/></svg><svg id="from" viewBox="0 0 260 260" aria-hidden="true"><path d="M92 25Q130 6 168 25L163 36Q130 20 97 36z"/></svg><div id="won" role="status"></div><div id="marker"></div><div id="blocked" hidden></div>
   <div id="tip" class="card" role="status" hidden></div>
   <div id="hurt"></div><div id="hits" aria-hidden="true"></div>
   <div id="life"><div id="bar"><div id="level"></div></div><b id="health" aria-label="Health">200</b><span id="kills"><b id="downs">0</b> <span id="word">kills</span></span></div>
@@ -125,14 +136,22 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0}d
   <div class="two">
     <div class="set">
       <label for="sens">Mouse speed<output id="sensval" for="sens"></output><input id="sens" type="range" min="0.2" max="4" step="0.05" value="1"></label>
+      <label for="aimspeed">Mouse speed while aiming<output id="aimspeedval" for="aimspeed"></output><input id="aimspeed" type="range" min="0.4" max="2" step="0.05" value="1"></label>
       <label for="smooth">Camera smoothing<output id="smoothval" for="smooth"></output><input id="smooth" type="range" min="0" max="1" step="0.1" value="0"></label>
       <label for="raw">Raw mouse input, for gaming mice<input id="raw" type="checkbox"></label>
+      <label for="switch">Aim with one click, not by holding<input id="switch" type="checkbox"></label>
+      <label for="size">Crosshair size<output id="sizeval" for="size"></output><input id="size" type="range" min="0.6" max="2" step="0.1" value="1"></label>
+      <div class="row"><span>Crosshair colour</span><div id="colour" role="group" aria-label="Crosshair colour"><button type="button" aria-label="Grey"></button><button type="button" aria-label="Purple"></button><button type="button" aria-label="Blue"></button><button type="button" aria-label="Green"></button></div></div>
       <label for="sound">Sound<input id="sound" type="checkbox" checked></label>
       <label for="chatting">Chat with other players<input id="chatting" type="checkbox" checked></label>
+      <label for="filter">Hide bad language<input id="filter" type="checkbox" checked></label>
       <div class="pair"><button id="match" class="line" disabled>Match my mouse</button><button id="best" class="line">Recommended</button></div>
     </div>
     <div>
-      <h3>Controls</h3>
+      <h3>Players here</h3>
+      <p id="nobody">Nobody else yet. While playing you can also write /mute and a name.</p>
+      <div id="people"></div>
+      <h3 class="here">Controls</h3>
       <dl>
         <dt>W A S D</dt><dd>Move</dd>
         <dt>Mouse</dt><dd>Look</dd>
@@ -165,6 +184,7 @@ b.textContent="Could not start";document.getElementById("note").textContent=!gl?
 <script src="js/config.js"></script>
 <script src="js/net.js"></script>
 <script src="js/others.js"></script>
+<script src="js/words.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/game.js"></script>
 </body>

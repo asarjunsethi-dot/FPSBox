@@ -82,7 +82,7 @@ for (const t of targets) { t.meter.group.visible = false; scene.add(t.meter.grou
 // ---------------------------------------------------------------- state
 // The player, view and rifle live in the Blood core's memory; these read and write it in place.
 const player = Object.assign(CORE.player, { pos: CORE.link(V(), { x: "px", y: "py", z: "pz" }), vel: CORE.link(V(), { x: "vx", y: "vy", z: "vz" }), height: T.player.standHeight, grounded: true });
-const look = Object.assign(CORE.look, { pitch: -0.05, side: 1, dist: T.camera.distance, shoulder: T.camera.shoulder, reach: T.camera.shoulder, fov: T.camera.fov, pivotY: T.camera.standPivot, speed: 1 });
+const look = Object.assign(CORE.look, { pitch: -0.05, side: 1, dist: T.camera.distance, shoulder: T.camera.shoulder, reach: T.camera.shoulder, fov: T.camera.fov, pivotY: T.camera.standPivot, speed: 1, aimSpeed: 1 });
 const rifle = CORE.rifle, held = () => T.guns[rifle.gun]; CORE.refill(); // the weapon in hand
 CORE.online.health = T.versus.health;
 const hud = HUD(camera);
@@ -109,7 +109,7 @@ function move(dt) {
   CORE.move(foes(), dt);
   if (player.pos.y < -20) respawn();
   camera.position.set(CORE.get("eye_x"), CORE.get("eye_y"), CORE.get("eye_z")); camera.rotation.set(look.pitch, look.yaw, 0);
-  if (Math.abs(camera.fov - look.fov) > 0.01) { camera.fov = look.fov; camera.updateProjectionMatrix(); }
+  const wide = look.fov * (1 + look.punch / 70); if (Math.abs(camera.fov - wide) > 0.01) { camera.fov = wide; camera.updateProjectionMatrix(); }
   body.visible = look.dist > 0.75;
 }
 const viewDir = (yaw, pitch, to) => to.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -160,7 +160,7 @@ function damage(t, { zones, far, top, at }, gun) {
   }
   t.flash = 0.08; t.move.struck = isHead ? 2 : 1; t.health = CORE.practiceHit(t.health, amount); hud.pop(at, Math.round(amount), top);
   const down = t.health <= 0;
-  if (down) { t.dead = T.target.respawnTime; hud.eliminated({ name: "You" }, { name: "a target" }, ARMS[gun].name, isHead); }
+  if (down) { t.dead = T.target.respawnTime; hud.eliminated(YOU, { name: "a target" }, ARMS[gun].name, isHead); hud.victory("a target"); }
   marker.life = down ? 0.35 : 0.16; marker.kind = down ? "down" : kind;
   sound.hit(isHead, down);
 }
@@ -300,10 +300,14 @@ function drawHud(dt) {
   const kills = versus() ? online.downs : score.downs; put("downs", String(kills)); put("word", kills === 1 ? "kill" : "kills");
   flag("gun", "low", !loading && rifle.ammo <= held().magazine * 0.2);
   const scoped = rifle.gun === 2 && look.aim > 0.8 && online.dead <= 0; flag("scope", "on", scoped); flag("cross", "away", scoped);
-  const px = Math.tan(CORE.spread()) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2, gap = clamp(px, 3, 130).toFixed(1) + "px";
+  const px = Math.tan(CORE.spread()) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2, gap = clamp(px, 4, 150).toFixed(1) + "px";
   if (changed("gap", gap)) ui.cross.style.setProperty("--gap", gap);
   const t = trace(viewDir(look.yaw, look.pitch, shotDir));
-  flag("cross", "off", player.sprinting); flag("cross", "on", !!t.hit?.target);
+  for (const [n, name] of ["rifle", "shotgun", "sniper"].entries()) flag("cross", name, rifle.gun === n);
+  flag("cross", "off", player.sprinting); flag("cross", "on", !!t.hit?.target); flag("scope", "hot", !!t.hit?.target);
+  // the ring fills while you wait: reloading, or the next shot of a slow weapon
+  hud.progress(loading ? 1 - rifle.reload / held().reloadTime : rifle.gun && rifle.cooldown > 0 ? 1 - rifle.cooldown * held().shotsPerSecond : 0);
+  hud.aim(dt, player.pos.x, player.pos.z, look.yaw);
   let show = t.obstructed;
   if (show) {
     spot.copy(t.end).project(camera); show = spot.z <= 1;
@@ -319,7 +323,8 @@ function drawHud(dt) {
 // ---------------------------------------------------------------- input
 // Mouse movement is stored, then played out over the next few frames. None of it is lost.
 const lookBy = (dx, dy) => {
-  const k = T.camera.sensitivity * look.speed * (1 + (held().aimSensitivity - 1) * look.aim);
+  // zoomed in, the same hand movement moves the crosshair equally far across the screen, at every moment of the zoom
+  const zoom = Math.min(1, Math.tan(look.fov * Math.PI / 360) / Math.tan(T.camera.fov * Math.PI / 360)), k = T.camera.sensitivity * look.speed * zoom * (1 + (look.aimSpeed - 1) * look.aim);
   look.turn -= dx * k; look.tilt -= dy * k;
 };
 const letGo = () => { input.keys.clear(); input.fire = input.aim = false; rifle.click = look.turn = look.tilt = 0; };
@@ -364,8 +369,8 @@ document.addEventListener("mousemove", e => { if (!playing) return;
   if (match.on) { match.x += e.movementX; match.low = Math.min(match.low, match.x); match.high = Math.max(match.high, match.x); }
   else lookBy(e.movementX, e.movementY);
 });
-document.addEventListener("mousedown", e => { if (!playing) return; if (match.on) { e.preventDefault(); if (e.button === 0) endMatch(); return; } if (e.button === 0) { input.fire = true; rifle.click = T.shot.clickBuffer; } if (e.button === 2) input.aim = true; e.preventDefault(); });
-document.addEventListener("mouseup", e => { if (e.button === 0) input.fire = false; if (e.button === 2) input.aim = false; });
+document.addEventListener("mousedown", e => { if (!playing) return; if (match.on) { e.preventDefault(); if (e.button === 0) endMatch(); return; } if (e.button === 0) { input.fire = true; rifle.click = T.shot.clickBuffer; } if (e.button === 2) input.aim = $("switch").checked ? !input.aim : true; e.preventDefault(); });
+document.addEventListener("mouseup", e => { if (e.button === 0) input.fire = false; if (e.button === 2 && !$("switch").checked) input.aim = false; });
 document.addEventListener("contextmenu", e => { if (playing) e.preventDefault(); });
 document.addEventListener("keydown", e => {
   if (!playing) return;
@@ -381,7 +386,7 @@ document.addEventListener("keydown", e => {
   if (/^(Minus|NumpadSubtract)$/.test(e.code)) say("Mouse speed " + setSpeed(look.speed - 0.1), 1.5);
   if (/^(Equal|NumpadAdd)$/.test(e.code)) say("Mouse speed " + setSpeed(look.speed + 0.1), 1.5);
   if (e.code === "KeyC") input.crouch = !input.crouch;
-  if (e.code.startsWith("Shift")) input.crouch = false;
+  if (e.code.startsWith("Shift")) { input.crouch = false; if ($("switch").checked) input.aim = false; }
   if (e.code === "KeyQ") look.side *= -1;
   if (e.code === "KeyR") reload();
   if (e.code === "KeyM") { hear.checked = !hear.checked; setSound(); say(hear.checked ? "Sound on" : "Sound off", 1.5); }
@@ -391,7 +396,7 @@ document.addEventListener("wheel", e => { if (playing && !match.on && Math.abs(e
 document.addEventListener("keyup", e => input.keys.delete(e.code));
 addEventListener("blur", () => { if (freeMouse && playing) setPlaying(false); else letGo(); });
 // The recommended values are the ones written in the page. These names are new so that older saved values do not hide them.
-const sliders = [["sens", "shooter-mouse-3", v => look.speed = v], ["smooth", "shooter-smoothing-4", v => look.smooth = v]].map(([id, key, use]) => {
+const sliders = [["sens", "shooter-mouse-3", v => look.speed = v], ["smooth", "shooter-smoothing-4", v => look.smooth = v], ["aimspeed", "shooter-aim-speed", v => look.aimSpeed = v], ["size", "shooter-cross-size", v => document.documentElement.style.setProperty("--size", v)]].map(([id, key, use]) => {
   const field = $(id), read = () => { use(Number(field.value)); $(id + "val").textContent = Number(field.value); }, save = () => { try { localStorage.setItem(key, field.value); } catch {} };
   try { const s = localStorage.getItem(key); if (s !== null) field.value = s; } catch {}
   read(); field.addEventListener("input", read); field.addEventListener("change", save);
@@ -401,6 +406,8 @@ const raw = $("raw");
 try { raw.checked = localStorage.getItem("shooter-raw") === "1"; } catch {}
 const saveRaw = () => { try { localStorage.setItem("shooter-raw", raw.checked ? "1" : "0"); } catch {} };
 raw.addEventListener("change", saveRaw);
+const hold = $("switch"); try { hold.checked = localStorage.getItem("shooter-aim-switch") === "1"; } catch {}
+hold.addEventListener("change", () => { input.aim = false; try { localStorage.setItem("shooter-aim-switch", hold.checked ? "1" : "0"); } catch {} });
 $("best").addEventListener("click", () => { sliders.forEach(set => set()); raw.checked = false; saveRaw(); });
 
 const hear = $("sound"), setSound = () => { sound.set(hear.checked); try { localStorage.setItem("shooter-sound", hear.checked ? "1" : "0"); } catch {} };
@@ -443,29 +450,36 @@ const YOU = { name: "You", self: true }, personOf = id => { if (id === NET.me) r
 const colorOf = o => "#" + o.p.shirt.color.getHexString(), armName = n => ARMS[n]?.name ?? "";
 function hurt(from, e) {
   const o = others.find(from), zones = Array.isArray(e.z) ? [0, 1, 2].map(i => Number(e.z[i])) : null, now = playing && o && zones ? CORE.match.hurt(o.slot, Number(e.w), zones, Number(e.d)) : 0; if (!now) return;
-  sound.hurt(); sting = 0.1; if (now < 2) return;
-  const isHead = zones[0] > 0; player.jumpWait = 0; sound.fall(); say(`${o.peer.name} eliminated you`, 2.8); hud.eliminated(personOf(from), YOU, armName(e.w), isHead);
+  sound.hurt(); sting = 0.1; hud.shotFrom(o); if (now < 2) return;
+  const isHead = zones[0] > 0; player.jumpWait = 0; if ($("switch").checked) input.aim = false; sound.fall(); say(`${WORDS.tidy(o.peer.name)} eliminated you`, 2.8); hud.eliminated(personOf(from), YOU, armName(e.w), isHead);
   NET.tellAll({ k: "down", by: from, w: Number(e.w), h: isHead ? 1 : 0 }); sendState();
 }
 function onEvent(peer, e) {
   if (e.k === "hit") { if (e.r === online.round) hurt(peer.id, e); }
   else if (e.k === "chat") {
-    const o = others.find(peer.id), text = NET.clean(e.t, 120, ""), now = performance.now(); if (!o || !text || !hud.chat) return;
+    const o = others.find(peer.id), text = NET.clean(e.t, 120, ""), now = performance.now(); if (!o || !text || !hud.chat || hud.muted.has(peer.id)) return;
     o.heard = o.heard.filter(t => now - t < 6000); if (o.heard.length >= 4) return; o.heard.push(now); hud.said(personOf(peer.id), text); sound.chat(); return; // four messages in six seconds is plenty
   }
   else if (e.k === "down") {
     hud.eliminated(personOf(e.by), personOf(peer.id), armName(e.w), !!e.h);
     if (e.by !== NET.me) return;
     const now = CORE.match.scored(); if (!now) return;
-    marker.life = 0.35; marker.kind = "down"; sound.hit(!!e.h, true);
+    marker.life = 0.35; marker.kind = "down"; sound.hit(!!e.h, true); hud.victory(peer.name);
     if (now === 2) {
       const results = [{ downs: online.downs, deaths: online.deaths }, ...others.list.map(o => ({ downs: Math.min(o.downs, FIRST_TO - 1), deaths: o.deaths }))].map((p, i) => ({ name: "Player " + (i + 1), ...p })); // the log is public, so names stay out
       NET.tellAll({ k: "win", r: online.round }); NET.log(online.round, results); finish("You win the round");
     }
-  } else if (e.k === "win" && CORE.match.lost(Number(e.r))) finish(`${peer.name} wins the round`);
+  } else if (e.k === "win" && CORE.match.lost(Number(e.r))) finish(`${WORDS.tidy(peer.name)} wins the round`);
   board();
 }
-hud.onSend(text => { hud.said(YOU, text); if (versus()) NET.tellAll({ k: "chat", t: text }); else hud.note("Nobody else is here to read that."); });
+// "/mute name" and "/unmute name", for when there is no time to pause
+function muteByName(text) {
+  const [, un, name] = /^\/(un)?mute\s*(.*)$/i.exec(text), low = name.toLowerCase(), all = others.list.map(o => o.peer), named = n => all.find(p => n(p.name.toLowerCase()) || n(WORDS.tidy(p.name).toLowerCase()));
+  const p = low && (named(n => n === low) ?? named(n => n.startsWith(low)));
+  if (!p) return hud.note(name ? `Nobody here is called ${name}.` : "Write /mute and a name.");
+  hud.mute(p.id, !un); hud.note(`${p.name} is ${un ? "no longer " : ""}muted.`); board();
+}
+hud.onSend(text => { if (/^\/(un)?mute(\s|$)/i.test(text)) return muteByName(text); hud.said(YOU, text); if (versus()) NET.tellAll({ k: "chat", t: text }); else hud.note("Nobody else is here to read that."); });
 function finish(text) { say(text + `. Next one starts in ${T.versus.restTime} seconds.`, 4.8); }
 function freshStart() { CORE.refill(); if (playing) respawn(); board(); }
 function onState(peer, v) {
@@ -492,7 +506,7 @@ function board() {
   const mine = { name: versus() ? NET.name + " (you)" : "You", downs: versus() ? online.downs : score.downs, deaths: online.deaths, ping: "" };
   if (!versus()) hud.scores([mine], score.shots ? `${Math.round(100 * score.hits / score.shots)}% of your shots hit` : "");
   else hud.scores([mine, ...others.list.map(o => ({ name: o.peer.name, color: colorOf(o), downs: o.downs, deaths: o.deaths, ping: o.peer.ping ? Math.round(o.peer.ping) + " ms" : "" }))].sort((a, b) => b.downs - a.downs), `First to ${FIRST_TO} wins`);
-  roomText();
+  hud.people(others.list.map(o => ({ id: o.id, name: o.peer.name, color: colorOf(o) }))); roomText();
 }
 function roomText() {
   const n = others.list.length + 1; $("room").textContent = online.on ? (n > 1 ? `${n} players in this arena. First to ${FIRST_TO} wins.` : "Nobody else is here yet. Practise until someone joins.")

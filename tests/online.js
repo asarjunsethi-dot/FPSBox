@@ -48,6 +48,14 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   check("writing does not move you", await a.evaluate(z => Math.abs(game.player.pos.z - z) < 0.05 && !game.hud.typing(), stood) && await b.evaluate(() => ![...document.querySelectorAll("#chat i")].some(e => e.textContent === "hi")));
   await a.evaluate(() => { for (let i = 0; i < 20; i++) NET.tellAll({ k: "chat", t: "flood" + i }); }); await b.waitForTimeout(relay ? 1500 : 500); check("floods are cut short", await b.evaluate(() => [...document.querySelectorAll("#chat p")].filter(p => /flood/.test(p.textContent)).length <= 4));
   for (const p of both) await p.evaluate(() => document.getElementById("chat").replaceChildren()); await a.evaluate(() => { game.hud.said({ name: "You", self: true }, "Hello Bob"); NET.tellAll({ k: "chat", t: "Hello Bob" }); }); // tidy for the pictures
+  // bad language and mute
+  const say = (page, t) => page.evaluate(t => NET.tellAll({ k: "chat", t }), t), read = page => page.evaluate(() => document.getElementById("chat").textContent), rude = Buffer.from("ZnVjaw==", "base64").toString();
+  await a.waitForTimeout(6200); await say(b, "you " + rude + " nice"); await a.waitForFunction(() => /nice/.test(document.getElementById("chat").textContent), null, { timeout: 8000 }).catch(() => {}); check("bad language is hidden", (await read(a)).includes("you **** nice"), await read(a));
+  const type = async t => { await a.bringToFront(); await a.waitForTimeout(750); await a.keyboard.press("Enter"); await a.keyboard.type(t); await a.keyboard.press("Enter"); };
+  await type("/mute bob"); check("mute by name", /Bob is muted/.test(await read(a)) && !/mute/.test(await read(b)), await read(a)); await say(b, "silence1"); await a.waitForTimeout(relay ? 1500 : 600); check("a muted player is not heard", !/silence1/.test(await read(a)));
+  check("the settings list who is here", await a.evaluate(() => document.querySelector("#people b").textContent === "Bob" && document.querySelector("#people button").textContent === "Unmute"));
+  await a.evaluate(() => document.querySelector("#people button").click()); await say(b, "hello2"); check("and can unmute", await a.waitForFunction(() => /hello2/.test(document.getElementById("chat").textContent), null, { timeout: 8000 }).then(() => true, () => false));
+  for (const p of both) await p.evaluate(() => { const c = document.getElementById("chat"); c.replaceChildren(); }); await a.evaluate(() => { game.hud.said({ name: "You", self: true }, "Hello Bob"); });
   check("scores are folded, Tab opens them", await a.evaluate(() => document.getElementById("table").hidden)); await a.keyboard.press("Tab"); check("scores open", await a.evaluate(() => !document.getElementById("table").hidden && /Bob/.test(document.getElementById("board").textContent)));
 
   // Ada shoots Bob with the real rifle
@@ -63,6 +71,7 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
     await a.waitForTimeout(relay ? 1400 : 700); const said = await a.evaluate(() => [...document.querySelectorAll("#hits span")].reduce((t, e) => t + Number(e.textContent), 0)), lost = TUNING_HEALTH - await b.evaluate(() => game.online.health), bar = await a.evaluate(() => game.others.list[0].health);
     check(`${name}: same damage on both sides`, said > 20 && Math.abs(said - lost) < 1.01 && Math.abs(TUNING_HEALTH - lost - bar) <= 1, `shown ${said}, lost ${lost.toFixed(1)}, bar ${bar}`); check(`${name}: seen in the rival's hands`, await b.evaluate(n => game.others.list[0].gun === n, n));
   }
+  check("shows where the hit came from", await b.evaluate(() => { const g = game, o = g.others.list[0], want = Math.atan2(o.x - g.player.pos.x, g.player.pos.z - o.z) + g.look.yaw, got = Number(/rotate\((.*)rad/.exec(document.getElementById("from").style.transform)?.[1]); return Math.abs(Math.sin((want - got) / 2)) < 0.05; }));
   await b.evaluate(() => { game.online.health = TUNING.versus.health; }); await a.evaluate(() => game.takeGun(0)); await a.waitForTimeout(600); await aim(); await a.waitForTimeout(relay ? 900 : 300); await aim();
   await a.evaluate(() => { const g = game, end = setInterval(() => { if (g.online.downs) { g.input.fire = false; clearInterval(end); } }, 5); g.input.fire = true; });
   await a.waitForFunction(() => game.online.downs === 1, null, { timeout: 15000 }); await a.evaluate(() => game.input.fire = false);

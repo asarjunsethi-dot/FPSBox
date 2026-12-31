@@ -2,6 +2,20 @@
 
 Newest first.
 
+## 31 December 2026: mute, language filter, crosshair and aiming
+
+- Mute: every player in your arena is listed in the settings with a mute button. Or write `/mute name` and `/unmute name` in the chat. It lasts until that player reloads the page, because there are no accounts to recognise them by.
+- Bad language in names and messages is replaced with stars on your own screen. On from the start, can be switched off. English only, and no list catches everything. `tests/words.js` keeps ordinary words such as therapist and Scunthorpe safe.
+- Crosshair: a cross for the rifle, a ring that shows where the shotgun pellets land, and a faint cross for the sniper until you use the scope. Four colours and any size, in the settings. It still shows the true spread.
+- A ring round the crosshair fills while you reload, and between shots of the slow weapons.
+- Aiming: the rifle zooms in about a third quicker (0.14 seconds instead of 0.21), and your body stands further aside, so it covers less of the view.
+- Aim speed now follows the zoom at every moment: the same hand movement moves the crosshair equally far over the screen, half way through a zoom too. It has its own slider, and aiming can be one click instead of holding.
+- Shooting: a short jolt of the view with each shot, which never moves the aim. A click up to 0.2 seconds early still counts, before it was 0.12. A red arc shows where a hit on you came from, and eliminations are named under the crosshair.
+- Damage, fire rate and recoil are unchanged, so the balance is too.
+- Tests: 20 in Blood, 41 online checks direct and 41 relayed, plus new ones for aiming and for the filter. Drawing one frame costs the same as before on the slow test machine.
+
+![Crosshairs](docs/screenshots/crosshairs.png)
+
 ## 31 December 2026: three weapons, health bars, chat
 
 - New: a shotgun and a sniper beside the rifle. Everyone carries all three: keys 1, 2, 3 or the wheel. The home screen picks the one you start with.

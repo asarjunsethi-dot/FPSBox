@@ -45,6 +45,7 @@ pub struct State {
     pub follow_x: f64
     pub follow_z: f64
     pub reach: f64
+    pub punch: f64
     // the weapon in hand: 0 rifle, 1 shotgun, 2 sniper
     pub gun: f64
     pub ammo: f64
@@ -298,11 +299,12 @@ fn move_camera(solids: [Solid], mut s: State, dt: f64) {
     let c = CameraTuning {}
     let aiming = yes(s.want_aim)
     let g = gun(s.gun)
-    s.aim += (s.want_aim - s.aim) * ease(16.0, dt)
+    s.aim += (s.want_aim - s.aim) * ease(g.aim_rate, dt)
     s.pivot_y += ((if yes(s.crouched) { c.crouch_pivot } else { c.stand_pivot }) - s.pivot_y) * ease(14.0, dt)
     s.shoulder += (s.side * (if aiming { g.aim_shoulder } else { c.shoulder }) - s.shoulder) * ease(12.0, dt)
     let fov = if aiming { g.aim_fov } else if yes(s.sprinting) { c.sprint_fov } else { c.fov }
-    s.fov += (fov - s.fov) * ease(if aiming { c.aim_zoom_rate } else { c.zoom_rate }, dt)
+    s.fov += (fov - s.fov) * ease(if aiming { g.aim_rate } else { c.zoom_rate }, dt)
+    s.punch *= 1.0 - ease(16.0, dt)
     s.step_lag = clamp(s.step_lag * (1.0 - ease(c.step_follow, dt)), -0.6, 0.6)
 
     let right = Vec3 { x: std.f64.cos(s.yaw), y: 0.0, z: -std.f64.sin(s.yaw) }
@@ -458,6 +460,7 @@ fn shoot(solids: [Solid], foes: [Foe], mut s: State, chance_a: f64, chance_b: f6
         landed[i] = Landing { struck: s.struck, zone: s.zone, x: s.end_x, y: s.end_y, z: s.end_z, nx: s.nx, ny: s.ny, nz: s.nz, far: far }
     }
     let k = (1.0 + (r.aim_recoil - 1.0) * s.aim) * (if yes(s.crouched) { r.crouch_recoil } else { 1.0 })
+    s.punch = std.f64.max(s.punch, g.punch)
     s.kick += g.recoil_up * k * (if s.burst < r.climb_shots { 1.0 } else { r.late_climb })
     s.kick_yaw -= g.recoil_side * k * SIDE_PATTERN[s.burst.to_u64() % SIDE_PATTERN.len()]
     s.burst += 1.0
