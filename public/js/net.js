@@ -17,7 +17,7 @@ const NET = (() => {
   const hide = sdp => relay.on ? sdp.split("\r\n").filter(l => !l.startsWith("a=candidate:") || / typ relay( |$)/.test(l)).map(l => l.replace(/ raddr \S+ rport \d+/, " raddr 0.0.0.0 rport 0")).join("\r\n") : sdp;
 
   const available = () => !!(CONFIG.supabaseUrl && CONFIG.supabaseKey);
-  const clean = s => Array.from(String(s ?? "").replace(/[\p{C}\s]+/gu, " ").trim()).slice(0, 16).join("") || "Player";
+  const clean = (s, most = 16, or = "Player") => Array.from(String(s ?? "").slice(0, 2000).replace(/[\p{C}\s]+/gu, " ").trim()).slice(0, most).join("") || or;
   const load = () => window.RealtimeClient ? Promise.resolve() : new Promise((ok, no) => {
     const s = document.createElement("script"); s.src = "js/realtime.min.js"; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("The online part of the game did not load.")); }; document.head.append(s);
   });

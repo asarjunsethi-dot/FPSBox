@@ -22,6 +22,8 @@ pub struct Body {
     pub hurt: f64
     /// 1 on the home screen: stands where it is put.
     pub posing: f64
+    /// The weapon in hand.
+    pub gun: f64
     // remembered
     pub facing: f64
     pub turning: f64
@@ -57,10 +59,13 @@ pub struct Body {
     pub look_x: f64
     pub time: f64
     pub idle: f64
+    pub was_gun: f64
+    /// 1 when a weapon is just being taken out, falling to 0.
+    pub draw: f64
 }
 
-/// Torso, head, then left and right thigh, shin, foot, upper arm, forearm; the rifle and its magazine.
-const JOINTS: u64 = 14
+/// Torso, head, then left and right thigh, shin, foot, upper arm, forearm; then body, magazine and sliding part of each weapon.
+const JOINTS: u64 = 21
 const THIGH: f64 = 0.39
 const SHIN: f64 = 0.38
 const ANKLE: f64 = 0.09
@@ -195,15 +200,24 @@ fn step_body(mut b: Body, dt: f64) {
     b.last_vy = b.vy
     b.air += (1.0 - b.grounded - b.air) * ease(if yes(b.grounded) { 24.0 } else { 13.0 }, dt)
 
+    let g = gun(b.gun)
+    if b.gun != b.was_gun {
+        b.was_gun = b.gun
+        b.draw = 1.0
+        b.last_shot = b.since_shot
+        b.reload_t = 0.0
+    }
+    b.draw = std.f64.max(0.0, b.draw - dt / g.draw_time)
+
     // every new shot is a shove; the springs below bring the body back
     if b.since_shot < b.last_shot {
-        b.kick_v += 33.0
+        b.kick_v += g.shove
         b.kick_side = if b.kick_side > 0.0 { -0.7 } else { 1.0 }
     }
     b.last_shot = b.since_shot
     if yes(b.hurt) && !yes(b.was_hurt) { b.flinch_v += 7.0 }
     b.was_hurt = b.hurt
-    b.reload_t = if yes(b.reloading) { std.f64.min(1.0, b.reload_t + dt / RifleTuning {}.reload_time) } else { 0.0 }
+    b.reload_t = if yes(b.reloading) { std.f64.min(1.0, b.reload_t + dt / g.reload_time) } else { 0.0 }
 
     b.slow_x += (right - b.slow_x) * ease(7.0, dt)
     b.slow_z += (back - b.slow_z) * ease(7.0, dt)
@@ -345,7 +359,8 @@ fn place_joints(b: Body, mut out: [f32]) {
     let run = Hold { at: vec(0.05 + 0.03 * std.f64.cos(beat), -0.13 + 0.025 * std.f64.cos(mid), -0.27), up: 0.3, left: 0.95 + 0.12 * std.f64.cos(beat), over: 0.12 }
     let hip_fire = Hold { at: vec(0.15, 0.01, -0.29), up: 0.0, left: 0.0, over: 0.0 }
     let sight = Hold { at: vec(0.13, 0.1, -0.27), up: 0.0, left: 0.0, over: 0.0 }
-    let hold = between(between(between(low, run, b.run_k), hip_fire, b.ready_k), sight, b.aim_k)
+    let away = Hold { at: vec(0.14, -0.42, -0.16), up: -1.0, left: 0.3, over: 0.0 }
+    let hold = between(between(between(between(low, run, b.run_k), hip_fire, b.ready_k), sight, b.aim_k), away, smooth(0.0, 1.0, b.draw))
     let bob = moving * (1.0 - 0.6 * b.aim_k)
     let t = b.reload_t
     let work = smooth(0.0, 0.12, t) * (1.0 - smooth(0.86, 1.0, t))
@@ -353,19 +368,24 @@ fn place_joints(b: Body, mut out: [f32]) {
     let loose = b.ready_k * (1.0 - limp)
     let shoulders = torso.point(vec(0.0, 0.52, 0.0))
     let aim = frame_at(shoulders).turn_y(b.look_x * loose).turn_x((b.pitch + 0.02 * b.lean_z) * loose - 0.5 * limp)
-    let gun = aim.moved(hold.at.plus(vec(
+    let hands = aim.moved(hold.at.plus(vec(
             0.008 * std.f64.cos(beat) * bob,
             0.008 * std.f64.cos(mid) * bob + 0.006 * breath - 0.05 * work + 0.03 * knock + 0.05 * b.air * (1.0 - b.ready_k) + b.sink * 0.25,
             0.085 * b.kick + 0.05 * work), 1.0))
         .turn_y(hold.left + 0.035 * b.kick * b.kick_side + 0.25 * work)
         .turn_x(hold.up + 0.1 * b.kick * (1.0 - 0.45 * b.aim_k) + 0.4 * work + 0.1 * knock + 0.015 * breath)
         .turn_z(hold.over - 0.5 * work + 0.05 * b.kick * b.kick_side)
-    write(mut out, 12, root, gun, 1.0)
+    // between shots the shotgun is pumped with the left hand, and the bolt of the sniper pulled with the right
+    let u = if yes(b.reloading) || b.draw > 0.5 { 9.0 } else { b.since_shot }
+    let pump = if b.gun == 1.0 { smooth(0.12, 0.27, u) - smooth(0.3, 0.45, u) } else { 0.0 }
+    let bolt = if b.gun == 2.0 { smooth(0.38, 0.55, u) - smooth(0.62, 0.8, u) } else { 0.0 }
+    let grab = if b.gun == 2.0 { smooth(0.22, 0.38, u) - smooth(0.8, 0.98, u) } else { 0.0 }
+    let slide = hands.moved(vec(0.0, 0.0, 0.1 * pump + 0.11 * bolt))
 
     // ---- the left hand lets go to change the magazine: pull, drop, fetch, push home
-    let fore = gun.point(vec(0.0, -0.05, -0.15))
-    let slot = gun.point(vec(0.0, -0.2, -0.09))
-    let below = gun.point(vec(0.0, -0.42, -0.07))
+    let fore = hands.point(vec(0.0, -0.05, -0.15 - (if b.gun == 1.0 { 0.06 } else { 0.0 }) + 0.1 * pump))
+    let slot = hands.point(vec(0.0, -0.2, -0.09))
+    let below = hands.point(vec(0.0, -0.42, -0.07))
     let belt = torso.point(vec(-0.27, 0.05, -0.17))
     let hand = if t < 0.14 { blend(fore, slot, smooth(0.0, 0.14, t)) }
         else if t < 0.27 { blend(slot, below, smooth(0.14, 0.27, t)) }
@@ -374,11 +394,16 @@ fn place_joints(b: Body, mut out: [f32]) {
         else if t < 0.84 { blend(below, slot, smooth(0.69, 0.79, t)) }
         else { blend(slot, fore, smooth(0.84, 1.0, t)) }
     let carried = t > 0.14 && t < 0.84
-    let clip = if carried { gun.put_at(gun.at.plus(hand, 1.0).plus(slot, -1.0)) } else { gun }
-    write(mut out, 13, root, clip, if t > 0.42 && t < 0.5 { 0.0 } else { 1.0 })
+    let clip = if carried { hands.put_at(hands.at.plus(hand, 1.0).plus(slot, -1.0)) } else { hands }
+    for i in 0..GUNS { // the weapons not in hand shrink to nothing
+        let held = flag(b.gun == i.to_f64())
+        write(mut out, 12 + i * 3, root, hands, held)
+        write(mut out, 13 + i * 3, root, clip, if t > 0.42 && t < 0.5 { 0.0 } else { held })
+        write(mut out, 14 + i * 3, root, slide, held)
+    }
 
     // ---- arms, from the shoulders to wherever the hands are
-    let grip = gun.point(vec(0.0, -0.1, 0.12))
+    let grip = blend(hands.point(vec(0.0, -0.1, 0.12)), slide.point(vec(0.09, 0.03, 0.12)), grab)
     let left = reach(torso.point(vec(-0.29, 0.52, 0.0)), blend(hand, torso.point(vec(-0.62, 0.42, -0.05)), limp), ARM, ARM, vec(-0.7, -1.0, 0.25))
     let right = reach(torso.point(vec(0.29, 0.52, 0.0)), grip, ARM, ARM, vec(0.6, -1.0, 0.35))
     write(mut out, 5, root, left.upper, 1.0)

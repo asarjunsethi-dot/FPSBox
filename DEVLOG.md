@@ -2,6 +2,36 @@
 
 Newest first.
 
+## 31 December 2026: three weapons, health bars, chat
+
+- New: a shotgun and a sniper beside the rifle. Everyone carries all three: keys 1, 2, 3 or the wheel. The home screen picks the one you start with.
+- Players and targets now have 200 health instead of 100. Damage depends on where you hit and from how far:
+
+| | Head | Body | Legs | Shots a second | Rounds |
+| --- | --- | --- | --- | --- | --- |
+| Rifle | 45 | 25 | 18 | 10 | 30 |
+| Shotgun, each of 10 pellets | 26 | 18 | 12 | 1.5 | 6 |
+| Sniper | 220 | 120 | 75 | 0.8 | 5 |
+
+- Balanced by simulation in Blood: a player with a slightly shaky hand, 60 fights for each case. Average seconds to win:
+
+| Distance | Rifle | Shotgun | Sniper |
+| --- | --- | --- | --- |
+| 4 m | 0.72 | **0.67** | 1.25 |
+| 18 m | **0.96** | 1.89 | 1.25 |
+| 45 m | 4.93 | 19.55 | **2.09** |
+
+- A test keeps it so: each weapon has to win at its own distance. Swapping weapons never fires faster.
+- A health bar above every rival, and above a target once it is hit. The damage of each hit rises from the spot, bigger and red for the head.
+- Simpler screen: health bar and kills top left, scores folded away behind Tab, eliminations and chat bottom left, weapon bottom right. No more boxes.
+- Chat: Enter to write, Enter to send. Messages are shown as plain text only, at most four in six seconds from one player, and can be switched off in the settings. There is no filter for bad language.
+- Fixed: sparks and the ejected case had not been drawn since the pencil update. The entry below says the case hops out; it does only from this version on.
+- Known: when two people press Play in the same instant, a full looking arena can keep one seat free until the next arrival. Older than this version.
+- Cost of drawing one frame is unchanged: 44 to 52 ms on the slow test machine, old and new measured in turn. Not measured on a real graphics card.
+- Tests: 19 in Blood, 35 online checks direct and 35 relayed, relay, arenas, and the service going down and coming back.
+
+![Weapons and the new screen](docs/screenshots/weapons.png)
+
 ## 31 December 2026: every move, in Blood
 
 - Bodies now have knees, elbows and 14 joints. Blood works out every joint of every player (`core/motion.blood`); JavaScript only draws the result.

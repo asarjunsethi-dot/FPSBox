@@ -30,20 +30,16 @@ pub struct PlayerTuning {
 @derive(std.Json, Copy)
 pub struct CameraTuning {
     pub distance: f64 = 3.2
-    pub aim_distance: f64 = 1.9
     pub shoulder: f64 = 0.6
-    pub aim_shoulder: f64 = 0.5
     pub stand_pivot: f64 = 1.62
     pub crouch_pivot: f64 = 1.1
     pub fov: f64 = 70.0
     pub sprint_fov: f64 = 76.0
-    pub aim_fov: f64 = 46.0
     pub min_pitch: f64 = -1.2
     pub max_pitch: f64 = 1.2
     pub radius: f64 = 0.2
     /// A full turn is 14 cm of travel on a 1000 dpi mouse such as the Logitech M185.
     pub sensitivity: f64 = 0.00114
-    pub aim_sensitivity_scale: f64 = 0.6
     /// Seconds of glide with the smoothing slider at full.
     pub smooth_time: f64 = 0.04
     pub aim_smooth_scale: f64 = 0.8
@@ -62,31 +58,20 @@ const WHISKERS: [[f64; 2]; 8] = [
     [0.08, 0.1], [-0.08, 0.1], [0.2, 0.32], [-0.2, 0.32], [0.36, 0.58], [-0.36, 0.58], [0.55, 0.82], [-0.55, 0.82],
 ]
 
+/// How shooting works with any weapon.
 @derive(std.Json, Copy)
-pub struct RifleTuning {
-    pub magazine: f64 = 30.0
-    pub shots_per_second: f64 = 10.0
-    pub reload_time: f64 = 1.6
+pub struct ShotTuning {
     pub range: f64 = 200.0
     /// A click just before the gun is ready still fires.
     pub click_buffer: f64 = 0.12
-    pub body_damage: f64 = 25.0
-    pub head_damage: f64 = 60.0
     /// A little forgiveness round each target.
     pub hit_padding: f64 = 0.03
-    pub hip_spread: f64 = 0.012
-    pub aim_spread: f64 = 0.0006
-    pub move_spread: f64 = 0.01
-    pub air_spread: f64 = 0.04
     pub crouch_spread: f64 = 0.7
-    pub bloom_per_shot: f64 = 0.0022
     pub bloom_max: f64 = 0.018
     pub bloom_recovery: f64 = 0.09
     pub bloom_delay: f64 = 0.13
     pub aim_bloom: f64 = 0.35
     /// Recoil is a fixed pattern, so it can be learned.
-    pub recoil_up: f64 = 0.0078
-    pub recoil_side: f64 = 0.0028
     pub climb_shots: f64 = 6.0
     pub late_climb: f64 = 0.35
     pub aim_recoil: f64 = 0.8
@@ -102,25 +87,80 @@ pub struct RifleTuning {
     pub tracer_length: f64 = 5.0
 }
 
+/// One weapon. What is not named for the shotgun and the sniper is the same as for the rifle.
+@derive(std.Json, Copy)
+pub struct Gun {
+    pub magazine: f64 = 30.0
+    pub shots_per_second: f64 = 10.0
+    pub reload_time: f64 = 1.6
+    /// Seconds from picking it to the first shot.
+    pub draw_time: f64 = 0.45
+    /// Damage of one bullet or pellet. A player has 200 health.
+    pub head: f64 = 45.0
+    pub body: f64 = 25.0
+    pub legs: f64 = 18.0
+    /// Full damage up to `near` metres, falling to the share `least` at `far`.
+    pub near: f64 = 24.0
+    pub far: f64 = 70.0
+    pub least: f64 = 0.7
+    pub pellets: f64 = 1.0
+    pub pellet_spread: f64 = 0.0
+    pub hip_spread: f64 = 0.012
+    pub aim_spread: f64 = 0.0006
+    pub move_spread: f64 = 0.01
+    pub air_spread: f64 = 0.04
+    pub bloom_per_shot: f64 = 0.0022
+    pub recoil_up: f64 = 0.0078
+    pub recoil_side: f64 = 0.0028
+    /// The view while aiming.
+    pub aim_fov: f64 = 46.0
+    pub aim_distance: f64 = 1.9
+    pub aim_shoulder: f64 = 0.5
+    pub aim_sensitivity: f64 = 0.6
+    /// How hard it shoves the body.
+    pub shove: f64 = 33.0
+    /// Shots believed from one player at once. More come in only as fast as the weapon fires.
+    pub trust: f64 = 6.0
+}
+
+const GUNS: u64 = 3
+/// 0 rifle, good in the middle. 1 shotgun, strong up close. 2 sniper, strong from afar.
+pub fn gun(i: f64) -> Gun {
+    if i == 1.0 {
+        return Gun {
+            magazine: 6.0, shots_per_second: 1.5, reload_time: 2.2, draw_time: 0.5, head: 26.0, body: 18.0, legs: 12.0, near: 8.0, far: 26.0, least: 0.35,
+            pellets: 10.0, pellet_spread: 0.042, hip_spread: 0.012, aim_spread: 0.004, recoil_up: 0.034, recoil_side: 0.006, aim_fov: 54.0, aim_sensitivity: 0.7, shove: 60.0, trust: 2.0,
+        }
+    }
+    if i == 2.0 {
+        return Gun {
+            magazine: 5.0, shots_per_second: 0.8, reload_time: 2.6, draw_time: 0.6, head: 220.0, body: 120.0, legs: 75.0, near: 200.0, far: 201.0, least: 1.0,
+            hip_spread: 0.05, aim_spread: 0.0, move_spread: 0.03, air_spread: 0.07, recoil_up: 0.04, recoil_side: 0.004, aim_fov: 18.0, aim_distance: 0.05, aim_shoulder: 0.1, aim_sensitivity: 0.26, shove: 66.0, trust: 2.0,
+        }
+    }
+    Gun {}
+}
+
 /// Sideways kick of each shot in a burst, then round again.
 const SIDE_PATTERN: [f64; 16] = [0.0, 0.3, 0.5, -0.2, -0.8, -1.0, -0.5, 0.4, 1.0, 1.0, 0.6, -0.3, -1.0, -0.9, -0.2, 0.6]
 
 @derive(std.Json, Copy)
 pub struct TargetTuning {
-    pub health: f64 = 100.0
+    pub health: f64 = 200.0
     pub respawn_time: f64 = 3.0
     pub radius: f64 = 0.35
 }
 
-@derive(std.Json, Copy)
+@derive(std.Json)
 pub struct Tuning {
     pub player: PlayerTuning
     pub camera: CameraTuning
-    pub rifle: RifleTuning
+    pub shot: ShotTuning
+    pub guns: Vec<Gun>
     pub target: TargetTuning
     pub versus: MatchTuning
 }
 
 pub fn tuning() -> Tuning {
-    Tuning { player: PlayerTuning {}, camera: CameraTuning {}, rifle: RifleTuning {}, target: TargetTuning {}, versus: MatchTuning {} }
+    Tuning { player: PlayerTuning {}, camera: CameraTuning {}, shot: ShotTuning {}, guns: [gun(0.0), gun(1.0), gun(2.0)], target: TargetTuning {}, versus: MatchTuning {} }
 }

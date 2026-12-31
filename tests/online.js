@@ -23,9 +23,9 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   check(relay ? "relayed" : "direct line", (await a.evaluate(() => [...NET.peers.values()][0].direct)) === !relay);
   await a.waitForTimeout(relay ? 6000 : 2500);
   check("ping known", (await a.evaluate(() => [...NET.peers.values()][0].ping)) > 0, (await a.evaluate(() => [...NET.peers.values()][0].ping.toFixed(1))) + " ms");
-  check("name is text, not markup", await a.evaluate(() => !document.querySelector("#board b") && document.getElementById("board").textContent.includes("<b>Bob")));
+  check("name is text, not markup", await a.evaluate(() => !document.querySelector("#board b b") && document.getElementById("board").textContent.includes("<b>Bob")));
   await b.evaluate(() => NET.rename("Bob")); await a.waitForFunction(() => game.others.list[0].peer.name === "Bob"); check("name can change", true);
-  check("targets hidden", await a.evaluate(() => game.trace(new THREE.Vector3(0, 0, -1)) && game.targets.length > 0 && document.getElementById("accbox").hidden));
+  check("targets hidden", await a.evaluate(() => game.trace(new THREE.Vector3(0, 0, -1)) && game.targets.length > 0 && !game.targets[0].meter.group.visible));
 
   // movement seen on the other side: smooth, and in the right place
   const put = (p, x, z, yaw) => p.evaluate(([x, z, yaw]) => { const g = game; g.player.pos.set(x, 0, z); g.player.vel.set(0, 0, 0); g.look.yaw = yaw; g.look.pitch = 0; g.online.safe = 0; }, [x, z, yaw]);
@@ -38,20 +38,38 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
 
   // how a rival moves is seen too: changing the magazine, and crouching with bent knees
   const joint = (n, k) => a.evaluate(([n, k]) => game.others.list[0].p.motion.joints()[n * 16 + k], [n, k]), tall = await joint(1, 13);
-  await b.evaluate(() => { game.rifle.ammo = 3; game.rifle.reload = TUNING.rifle.reloadTime; game.input.crouch = true; });
+  await b.evaluate(() => { game.rifle.ammo = 3; game.rifle.reload = TUNING.guns[0].reloadTime; game.input.crouch = true; });
   await a.waitForFunction(() => { const o = game.others.list[0]; return o.reloading && o.p.motion.reloadT > 0.1; }, null, { timeout: 8000 }).then(() => check("a rival's reload is seen", true), () => check("a rival's reload is seen", false));
   await a.waitForTimeout(relay ? 1500 : 700); const low = await joint(1, 13); check("a rival crouches", tall - low > 0.4, `head joint from ${tall.toFixed(2)} to ${low.toFixed(2)} m`); await b.evaluate(() => { game.input.crouch = false; });
 
+  // writing to each other, for real: Enter, type, Enter. The keys typed must not move the player.
+  await a.bringToFront(); await a.keyboard.press("Enter"); const stood = await a.evaluate(() => game.player.pos.z); await a.keyboard.type("www <i>hi</i>"); await a.keyboard.press("Enter");
+  await b.waitForFunction(() => document.getElementById("chat").textContent.includes("Ada www <i>hi</i>"), null, { timeout: 8000 }).then(() => check("a message arrives, as text", true), () => check("a message arrives, as text", false));
+  check("writing does not move you", await a.evaluate(z => Math.abs(game.player.pos.z - z) < 0.05 && !game.hud.typing(), stood) && await b.evaluate(() => ![...document.querySelectorAll("#chat i")].some(e => e.textContent === "hi")));
+  await a.evaluate(() => { for (let i = 0; i < 20; i++) NET.tellAll({ k: "chat", t: "flood" + i }); }); await b.waitForTimeout(relay ? 1500 : 500); check("floods are cut short", await b.evaluate(() => [...document.querySelectorAll("#chat p")].filter(p => /flood/.test(p.textContent)).length <= 4));
+  for (const p of both) await p.evaluate(() => document.getElementById("chat").replaceChildren()); await a.evaluate(() => { game.hud.said({ name: "You", self: true }, "Hello Bob"); NET.tellAll({ k: "chat", t: "Hello Bob" }); }); // tidy for the pictures
+  check("scores are folded, Tab opens them", await a.evaluate(() => document.getElementById("table").hidden)); await a.keyboard.press("Tab"); check("scores open", await a.evaluate(() => !document.getElementById("table").hidden && /Bob/.test(document.getElementById("board").textContent)));
+
   // Ada shoots Bob with the real rifle
+  const TUNING_HEALTH = await a.evaluate(() => TUNING.versus.health);
   await put(b, -10, 12, Math.PI); await a.waitForTimeout(relay ? 2000 : 800);
-  const aim = () => a.evaluate(() => { const g = game, o = g.others.list[0], c = TUNING.camera; g.input.aim = true; const px = g.player.pos.x + c.aimShoulder, dx = o.x - px, dz = o.z - g.player.pos.z; g.look.yaw = Math.atan2(-dx, -dz); g.look.pitch = Math.atan2(1.15 - 1.62, Math.hypot(dx, dz)); });
+  const aim = () => a.evaluate(() => { const g = game, o = g.others.list[0], c = TUNING.guns[g.rifle.gun]; g.input.aim = true; const px = g.player.pos.x + c.aimShoulder, dx = o.x - px, dz = o.z - g.player.pos.z; g.look.yaw = Math.atan2(-dx, -dz); g.look.pitch = Math.atan2(1.15 - 1.62, Math.hypot(dx, dz)); });
   await aim(); await a.waitForTimeout(900); await aim(); await a.waitForTimeout(300);
   if (!relay) await a.screenshot({ path: shots + "/online-play.png" });
+  // one shot with each weapon first: the damage both sides work out is the same, and Bob's bar follows
+  for (const [n, name] of [[2, "sniper"], [1, "shotgun"]]) {
+    await b.evaluate(() => { game.online.health = TUNING.versus.health; game.online.safe = 0; }); await a.evaluate(n => { game.takeGun(n); document.getElementById("hits").querySelectorAll("span").forEach(e => { e.textContent = ""; }); }, n); await a.waitForTimeout(relay ? 1600 : 1100); await aim(); await a.waitForTimeout(250); await aim();
+    await a.evaluate(() => { game.input.fire = true; }); await a.waitForFunction(() => game.rifle.sinceShot < 0.4); await a.evaluate(() => { game.input.fire = false; });
+    await a.waitForTimeout(relay ? 1400 : 700); const said = await a.evaluate(() => [...document.querySelectorAll("#hits span")].reduce((t, e) => t + Number(e.textContent), 0)), lost = TUNING_HEALTH - await b.evaluate(() => game.online.health), bar = await a.evaluate(() => game.others.list[0].health);
+    check(`${name}: same damage on both sides`, said > 20 && Math.abs(said - lost) < 1.01 && Math.abs(TUNING_HEALTH - lost - bar) <= 1, `shown ${said}, lost ${lost.toFixed(1)}, bar ${bar}`); check(`${name}: seen in the rival's hands`, await b.evaluate(n => game.others.list[0].gun === n, n));
+  }
+  await b.evaluate(() => { game.online.health = TUNING.versus.health; }); await a.evaluate(() => game.takeGun(0)); await a.waitForTimeout(600); await aim(); await a.waitForTimeout(relay ? 900 : 300); await aim();
   await a.evaluate(() => { const g = game, end = setInterval(() => { if (g.online.downs) { g.input.fire = false; clearInterval(end); } }, 5); g.input.fire = true; });
   await a.waitForFunction(() => game.online.downs === 1, null, { timeout: 15000 }); await a.evaluate(() => game.input.fire = false);
-  check("Bob is down", await b.evaluate(() => game.online.deaths === 1 && game.online.dead > 0)); check("Bob is told by whom", (await b.textContent("#tip")).includes("Ada put you down"));
+  check("Bob is down", await b.evaluate(() => game.online.deaths === 1 && game.online.dead > 0)); check("Bob is told by whom", (await b.textContent("#tip")).includes("Ada eliminated you"));
+  for (const [p, line] of [[a, "You eliminated Bob Rifle"], [b, "Ada eliminated you Rifle"]]) check("elimination is listed", await p.waitForFunction(t => document.getElementById("feed").textContent.includes(t), line, { timeout: 6000 }).then(() => true, () => false), await p.textContent("#feed"));
   if (!relay) { await b.waitForTimeout(300); await b.screenshot({ path: shots + "/online-down.png" }); }
-  await b.waitForFunction(() => game.online.dead <= 0 && game.online.health === 100, null, { timeout: 15000 }); check("Bob is back", true);
+  await b.waitForFunction(() => game.online.dead <= 0 && game.online.health === TUNING.versus.health, null, { timeout: 15000 }); check("Bob is back", true);
   // paused: gone from the field, then back
   await b.evaluate(() => game.setPlaying(false)); await a.waitForFunction(() => game.others.list[0].away); check("paused player leaves the field", await a.evaluate(() => game.others.list[0].dead === 1));
   await b.evaluate(() => game.setPlaying(true)); await a.waitForFunction(() => !game.others.list[0].away);

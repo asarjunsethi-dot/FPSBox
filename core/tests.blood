@@ -17,18 +17,21 @@ fn standing(x: f64, z: f64) -> State {
         yaw: 0.0, pitch: 0.0, side: 1.0, aim: 0.0, dist: c.distance, shoulder: c.shoulder, fov: c.fov, pivot_y: c.stand_pivot,
         settle: 0.0, settle_yaw: 0.0, kick: 0.0, kick_yaw: 0.0, smooth: 0.0, turn: 0.0, tilt: 0.0,
         follow_x: x, follow_z: z, reach: c.shoulder,
-        ammo: 30.0, cooldown: 0.0, reload: 0.0, bloom: 0.0, since_shot: 9.0, burst: 0.0, click: 0.0,
+        gun: 0.0, ammo_0: 30.0, ammo_1: 6.0, ammo_2: 5.0, wait_0: 0.0, wait_1: 0.0, wait_2: 0.0, ammo: 30.0, cooldown: 0.0, reload: 0.0, bloom: 0.0, since_shot: 9.0, burst: 0.0, click: 0.0,
         pivot_x: 0.0, pivot_height: 0.0, pivot_z: 0.0, eye_x: 0.0, eye_y: 0.0, eye_z: 0.0,
-        fired: 0.0, end_x: 0.0, end_y: 0.0, end_z: 0.0, nx: 0.0, ny: 0.0, nz: 0.0, struck: 0.0, head: 0.0, obstructed: 0.0,
+        fired: 0.0, end_x: 0.0, end_y: 0.0, end_z: 0.0, nx: 0.0, ny: 0.0, nz: 0.0, struck: 0.0, zone: 0.0, obstructed: 0.0,
     }
 }
+
+fn empty_landings() -> [Landing; 10] { [Landing { struck: -2.0, zone: 1.0, x: 0.0, y: 0.0, z: 0.0, nx: 0.0, ny: 0.0, nz: 0.0, far: 0.0 }; 10] }
 
 fn frame(solids: [Solid], foes: [Foe], mut s: State, dt: f64) {
     turn_view(mut s, dt)
     move_player(solids, foes, mut s, dt)
     settle_recoil(mut s, dt)
     move_camera(solids, mut s, dt)
-    work_rifle(solids, foes, mut s, dt, 0.0, 0.0)
+    let landed = empty_landings()
+    work_rifle(solids, foes, mut s, dt, 0.0, 0.0, mut landed)
 }
 
 const TICK: f64 = 0.008333333333333333
@@ -71,19 +74,106 @@ test "the ramp leads up to 3 metres" {
     assert s.py > 2.9 && s.py < 3.01
 }
 
-test "the rifle fires ten times a second, whatever the frame rate" {
+test "every weapon fires at its own rate, whatever the frame rate" {
     let solids = arena()
-    for rate in 0..3u64 {
-        let fps: u64 = if rate == 0 { 30 } else if rate == 1 { 60 } else { 144 }
-        let s = standing(0.0, 25.0)
-        s.want_fire = 1.0
-        let shots: f64 = 0.0
-        for _i in 0..fps * 2 {
-            work_rifle(solids, [], mut s, 1.0 / fps.to_f64(), 0.5, 0.5)
-            shots += s.fired
+    let landed = empty_landings()
+    for w in 0..GUNS {
+        let g = gun(w.to_f64())
+        for rate in 0..3u64 {
+            let fps: u64 = if rate == 0 { 30 } else if rate == 1 { 60 } else { 144 }
+            let s = standing(0.0, 25.0)
+            s.gun = w.to_f64()
+            s.want_fire = 1.0
+            let shots: f64 = 0.0
+            let time = 0.9 * g.magazine / g.shots_per_second
+            for _i in 0..(fps.to_f64() * time).to_u64() {
+                s.ammo = g.magazine
+                work_rifle(solids, [], mut s, 1.0 / fps.to_f64(), 0.5, 0.5, mut landed)
+                if s.fired > 0.0 { shots += 1.0 }
+            }
+            assert size(shots - time * g.shots_per_second) <= 1.01
         }
-        assert shots >= 20.0 && shots <= 21.0
     }
+}
+
+test "swapping weapons keeps their rounds and never fires faster" {
+    let landed = empty_landings()
+    let s = standing(0.0, 25.0)
+    refill(mut s)
+    assert change_gun(mut s, 2.0) && s.ammo == 5.0
+    s.want_fire = 1.0
+    let last: f64 = -9.0
+    let shots: u64 = 0
+    for i in 0..600 { // fire, then away and back again as fast as possible
+        let t = i.to_f64() / 60.0
+        work_rifle([], [], mut s, 1.0 / 60.0, 0.5, 0.5, mut landed)
+        if s.fired > 0.0 {
+            assert t - last > 1.0 / gun(2.0).shots_per_second - 0.02
+            last = t
+            shots += 1
+            assert change_gun(mut s, 1.0) && change_gun(mut s, 2.0)
+        }
+    }
+    assert shots == 7 // five, a reload, and two more
+    assert !change_gun(mut s, 3.0) && !change_gun(mut s, 2.0)
+}
+
+/// Seconds a steady but human player needs, on average, to put someone down.
+fn time_to_win(weapon: f64, distance: f64) -> f64 {
+    let landed = empty_landings()
+    let g = gun(weapon)
+    let foe = Foe { x: 0.0, y: 0.0, z: 25.0 - distance, dead: 0.0, k: 1.0 }
+    let seed: u64 = 12345
+    let sum: f64 = 0.0
+    for _run in 0..60 {
+        let s = standing(0.0, 25.0)
+        s.gun = weapon
+        refill(mut s)
+        s.want_fire = 1.0
+        s.want_aim = 1.0
+        s.aim = 1.0
+        let health = MatchTuning {}.health
+        let t: f64 = 0.0
+        while health > 0.0 && t < 20.0 {
+            let luck: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+            for i in 0..4u64 {
+                seed = seed * 48271 % 2147483647
+                luck[i] = seed.to_f64() / 2147483647.0
+            }
+            // a hand that wavers: about 11 thousandths of the view, less when zoomed in
+            let shake = 0.022 * g.aim_fov / 46.0
+            s.shoulder = 0.0
+            s.reach = 0.0
+            s.dist = 0.05
+            move_camera([], mut s, 1.0 / 60.0)
+            s.yaw = shake * (luck[2] - 0.5) * 2.0
+            s.pitch = std.f64.atan2(1.15 - s.pivot_height, distance) + shake * (luck[3] - 0.5) * 2.0
+            work_rifle([], [foe], mut s, 1.0 / 60.0, luck[0], luck[1], mut landed)
+            if s.fired > 0.0 {
+                let zones: [f64; 3] = [0.0, 0.0, 0.0]
+                let far: f64 = 0.0
+                for i in 0..s.fired.to_u64() {
+                    if landed[i].struck == 0.0 {
+                        zones[landed[i].zone.to_u64()] += 1.0
+                        far = landed[i].far
+                    }
+                }
+                health -= blow(weapon, zones[0], zones[1], zones[2], far)
+            }
+            t += 1.0 / 60.0
+        }
+        sum += t
+    }
+    sum / 60.0
+}
+
+test "each weapon wins at its own distance, and none is hopeless" {
+    let close: [f64; 3] = [time_to_win(0.0, 4.0), time_to_win(1.0, 4.0), time_to_win(2.0, 4.0)]
+    let middle: [f64; 3] = [time_to_win(0.0, 18.0), time_to_win(1.0, 18.0), time_to_win(2.0, 18.0)]
+    let long: [f64; 3] = [time_to_win(0.0, 45.0), time_to_win(1.0, 45.0), time_to_win(2.0, 45.0)]
+    assert close[1] < close[0] && close[1] < close[2]
+    assert middle[0] < middle[1] && middle[0] < middle[2]
+    assert long[2] < long[0] && long[0] < long[1]
 }
 
 test "shots hit a target in the open, and cover stops them" {
@@ -104,7 +194,7 @@ test "shots hit a target in the open, and cover stops them" {
 
 fn still_body() -> Body {
     Body {
-        vx: 0.0, vy: 0.0, vz: 0.0, yaw: 0.0, pitch: 0.0, grounded: 1.0, squat: 0.0, sprinting: 0.0, aiming: 0.0, firing: 0.0, since_shot: 9.0, reloading: 0.0, dead: 0.0, hurt: 0.0, posing: 0.0,
+        vx: 0.0, vy: 0.0, vz: 0.0, yaw: 0.0, pitch: 0.0, grounded: 1.0, squat: 0.0, sprinting: 0.0, aiming: 0.0, firing: 0.0, since_shot: 9.0, reloading: 0.0, dead: 0.0, hurt: 0.0, posing: 0.0, gun: 0.0, was_gun: 0.0, draw: 0.0,
         facing: 0.0, turning: 0.0, stride: 0.0, gait: 0.0, pace: 0.0, go_x: 0.0, go_z: 0.0, slow_x: 0.0, slow_z: 0.0, air: 0.0, was_grounded: 1.0, last_vy: 0.0, sink: 0.0, sink_v: 0.0,
         lean_x: 0.0, lean_xv: 0.0, lean_z: 0.0, lean_zv: 0.0, kick: 0.0, kick_v: 0.0, kick_side: 0.0, last_shot: 9.0, flinch: 0.0, flinch_v: 0.0, was_hurt: 0.0,
         ready_k: 0.0, aim_k: 0.0, run_k: 0.0, reload_t: 0.0, fall: 0.0, fall_v: 0.0, look_x: 0.0, time: 0.0, idle: 0.0,
@@ -149,6 +239,7 @@ test "in every pose the joints stay whole numbers, above the ground, and near th
     let b = still_body()
     for i in 0..1200u64 {
         let k = i / 100
+        b.gun = (i / 40 % 3).to_f64()
         b.vz = if k == 1 || k == 8 { -7.4 } else if k == 2 { -4.6 } else { 0.0 }
         b.sprinting = if k == 1 { 1.0 } else { 0.0 }
         b.squat = if k == 3 { 1.0 } else { 0.0 }

@@ -1,11 +1,12 @@
 # Greybox shooter
 
-A third person shooter drawn entirely in pencil, played in the browser. Press Play and you join whoever is online: up to six in an arena, first to 15. Alone, you practise on targets until someone comes.
+A third person shooter drawn entirely in pencil, played in the browser. Press Play and you join whoever is online: up to six in an arena, first to 15. Alone, you practise on targets until someone comes. Three weapons: a rifle, a shotgun and a sniper.
 
 **Play:** https://fpsbox.vercel.app
 
 ![Home screen](docs/screenshots/home.png)
 ![Online play](docs/screenshots/online-play.png)
+![The three weapons](docs/screenshots/weapons.png)
 ![Running, jumping, crouched walk, reloading, falling](docs/screenshots/moves.png)
 
 ## Built in Blood
@@ -28,6 +29,8 @@ Finished rounds are saved in Supabase. A daily job copies them to `logs/rounds.j
 Good to know:
 - Players never see each other's internet address: everything between them goes through Cloudflare's relay. If the relay fails, messages go through Supabase; the game never falls back to a direct line.
 - Each browser reports its own results, so a determined cheat could lie. That is fine for casual play, not for ranked play or prizes.
+- Chat goes straight to the players in your arena and is not stored or filtered. It can be switched off in the settings.
+- When health, weapons or messages change, raise the number in `v2arena` in `public/js/game.js`, so old and new versions never meet.
 - The game log is public, so it says "Player 1", not real names. The winner is always Player 1.
 
 ## Connect it
@@ -60,10 +63,10 @@ Real browsers play each other, once directly and once relayed. `node tests/relay
 
 | Where | What |
 | --- | --- |
-| `core/tuning.blood` | Every number that decides how the game feels |
+| `core/tuning.blood` | Every number that decides how the game feels, and the three weapons |
 | `core/map.blood` | The arena, as plain data |
 | `core/world.blood` | Collisions and rays |
-| `core/game.blood` | Looking, moving, the camera, the rifle |
+| `core/game.blood` | Looking, moving, the camera, shooting |
 | `core/match.blood` | Health, scoring, rounds |
 | `core/look.blood` | Shapes, colours and materials: change a character here |
 | `core/motion.blood` | How bodies move: walking, crouching, jumping, shooting, reloading, falling |
@@ -74,6 +77,7 @@ Real browsers play each other, once directly and once relayed. `node tests/relay
 | `public/js/game.js` | Drawing players and effects, sound, input, joining arenas |
 | `public/js/net.js` | Rooms and messages |
 | `public/js/others.js` | Drawing the other players smoothly |
+| `public/js/hud.js` | Health, scores, eliminations, chat and damage numbers |
 | `public/js/home.js` | Home screen |
 | `public/fonts/` | Cabin Sketch and Patrick Hand, with their open licences |
 | `relay/worker.js` | Runs on Cloudflare and hands out short passes for the relay |

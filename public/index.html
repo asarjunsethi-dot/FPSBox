@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Greybox shooter</title>
-<meta name="claude:search" content="A third person shooter drawn entirely in pencil, played in the browser with keyboard and mouse. The player runs, jumps, crouches and fires a rifle at orange practice dummies around a hand sketched paper arena with a two level building, a tower, ramps, stairs, containers and cover. The home screen shows the character on a round stand, which can be dragged to spin, beside a sheet of paper with its weapon and the Play button. Where online play is set up, Play joins an arena with whoever is online. Settings are behind an icon. Also called a greybox, blockout or TPS test level.">
+<meta name="claude:search" content="A third person shooter drawn entirely in pencil, played in the browser with keyboard and mouse. The player runs, jumps, crouches and fires a rifle, shotgun or sniper at orange practice dummies around a hand sketched paper arena with a two level building, a tower, ramps, stairs, containers and cover. The home screen shows the character on a round stand, which can be dragged to spin, beside a sheet of paper with its three weapons and the Play button. Where online play is set up, Play joins an arena with whoever is online. Settings are behind an icon. Also called a greybox, blockout or TPS test level.">
 <meta name="theme-color" content="#f8f6f0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cpath%20d%3D%27M6%2026l3-9L22%204l6%206-13%2013z%27%20fill%3D%27%23f0793a%27%20stroke%3D%27%2335353a%27%20stroke-width%3D%272.4%27%20stroke-linejoin%3D%27round%27/%3E%3Cpath%20d%3D%27M6%2026l3-9%206%206z%27%20fill%3D%27%23f8f6f0%27%20stroke%3D%27%2335353a%27%20stroke-width%3D%272.4%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E">
 <style>
@@ -27,15 +27,15 @@ svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-wi
 #menu{position:fixed;inset:0}
 #spin{position:absolute;inset:0;cursor:grab;touch-action:none}#spin:active{cursor:grabbing}#spin:focus-visible{outline-offset:-6px}
 #gear{position:absolute;left:26px;top:26px;width:58px;height:58px;padding:1px}#gear:hover{color:var(--hot);transform:rotate(-6deg)}
-#pane{--w:clamp(330px,33vw,450px);position:absolute;inset:0 0 0 auto;width:var(--w);padding:clamp(20px,6vh,56px) clamp(26px,3vw,46px) clamp(20px,5.5vh,48px);display:flex;flex-direction:column;gap:14px;overflow:auto;background:var(--side) left/12px 100% no-repeat,var(--paper)}
+#pane{--w:clamp(330px,33vw,450px);position:absolute;inset:0 0 0 auto;width:var(--w);padding:clamp(20px,6vh,56px) clamp(26px,3vw,46px) clamp(16px,4vh,48px);display:flex;flex-direction:column;gap:10px;overflow:auto;background:var(--side) left/12px 100% no-repeat,var(--paper)}
 h1{font:700 clamp(42px,4.9vw,70px)/.9 Sketch,Hand,sans-serif;margin-bottom:auto}#pane h2{font-size:23px;line-height:1.2}
-.item{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:0 16px;width:100%;padding:16px 0;background:var(--rule) top/100% 9px no-repeat,var(--rule) bottom/100% 9px no-repeat;text-align:left}.item:hover b,.item[aria-pressed=true] b{color:var(--hot)}
-.item canvas{display:block;width:112px;height:68px;grid-row:span 2}.item b{align-self:end;font-size:28px;line-height:1.1;font-weight:400}.item span{align-self:start}
-.item em{grid-column:1/-1;display:none;padding-top:8px;font-style:normal}.item[aria-pressed=true] em{display:block}
-#play{flex:none;min-height:80px;margin-top:6px;font-size:44px;line-height:1;text-shadow:0 0 5px #fbd9c4,0 0 5px #fbd9c4;border:10px solid transparent;border-image:var(--frame) 14 stretch;background:var(--crayon) center/256px padding-box}#play:hover:enabled{transform:rotate(-.8deg) scale(1.015)}#play:active:enabled{transform:scale(.985)}
+.item{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;gap:0 14px;width:100%;padding:6px 0 9px;background:var(--rule) bottom/100% 9px no-repeat;text-align:left}.item:hover b,.item[aria-pressed=true] b{color:var(--hot)}
+.item canvas{display:block;width:84px;height:51px;grid-row:span 2}.item b{align-self:end;font-size:25px;line-height:1.1;font-weight:400}.item span{align-self:start}
+.item em{grid-column:1/-1;display:none;padding-top:3px;font-style:normal}.item[aria-pressed=true] em{display:block}
+#play{flex:none;min-height:clamp(62px,10vh,80px);margin-top:6px;font-size:clamp(34px,5.4vh,44px);line-height:1;text-shadow:0 0 5px #fbd9c4,0 0 5px #fbd9c4;border:10px solid transparent;border-image:var(--frame) 14 stretch;background:var(--crayon) center/256px padding-box}#play:hover:enabled{transform:rotate(-.8deg) scale(1.015)}#play:active:enabled{transform:scale(.985)}
 #note,#touch,#room{font-size:18px}#room:empty{display:none}
 #friends{display:grid;gap:8px}#name{height:50px;padding:0 10px;border:8px solid transparent;border-image:var(--frame) 14 stretch;background:none;border-radius:0}#name::placeholder{color:#66666c;opacity:1}
-@media(max-width:760px),(max-aspect-ratio:1.15){#pane{inset:auto 0 0;width:auto;padding:22px 20px 20px;gap:10px;background:var(--rule) top/100% 12px no-repeat,var(--paper)}h1{font-size:36px;margin:0}h1 br{display:none}.item{padding:12px 0}#play{min-height:68px}#gear{left:14px;top:14px}}
+@media(max-width:760px),(max-aspect-ratio:1.15){#pane{inset:auto 0 0;width:auto;padding:22px 20px 20px;gap:10px;background:var(--rule) top/100% 12px no-repeat,var(--paper)}h1{font-size:36px;margin:0}h1 br{display:none}.item{padding:5px 0 8px}.item canvas{width:72px;height:44px}.item{grid-template-columns:72px minmax(0,1fr)}#play{min-height:68px}#gear{left:14px;top:14px}}
 @media(max-height:480px){.item{padding-block:9px}.item canvas{height:40px}#play{min-height:58px;font-size:30px}#pane{gap:6px}}
 /* settings: a fresh page */
 #settings{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:clamp(20px,9vh,84px) max(20px,calc(50% - 450px));overflow:auto;color:var(--ink);background:var(--paper)}
@@ -53,15 +53,30 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0}d
 :focus-visible{outline:3px dashed var(--hot);outline-offset:4px}
 #note:empty{display:none}#touch{display:none}
 @media(hover:none) and (pointer:coarse){#touch{display:block}}
-/* in play: small paper labels */
-#hud{position:fixed;inset:0;pointer-events:none}
-#hud .out{position:absolute;bottom:20px;padding:0 12px 2px;font-variant-numeric:tabular-nums}
-#hud b{font-size:38px;line-height:1.05;font-weight:400}
-#left{left:20px;display:flex;gap:24px;rotate:-.5deg}#left span{display:grid;font-size:18px;line-height:1.15}#gun{right:20px;rotate:.5deg}
+/* in play: plain writing on the page, nothing boxed in */
+#hud{position:fixed;inset:0;pointer-events:none;--halo:0 0 3px var(--paper),0 0 3px var(--paper),0 0 6px var(--paper),0 0 6px var(--paper);text-shadow:var(--halo);font-variant-numeric:tabular-nums}
+#hud b{font-weight:400}#hud i{font-style:normal;color:#5c5c62}
+#life{position:absolute;left:24px;top:20px;display:flex;align-items:center;gap:12px;font-size:24px;line-height:1}
+#bar{position:relative;width:clamp(150px,19vw,240px);height:26px;border:7px solid transparent;border-image:var(--frame) 14 stretch;background:var(--paper) padding-box}
+#level{position:absolute;inset:-1px;background:var(--crayon) center/256px;transform-origin:left;transition:transform .12s}#life.low #level{background:var(--red) center/256px,#e2604d}#life.low #health{color:#c22a16}
+#health{min-width:38px}#kills{padding-left:14px;border-left:2px solid #35353a55}
+#scores{position:absolute;right:24px;top:18px;padding:4px 10px;font-size:19px;text-align:right}#scores.open{background:#f8f6f0d9}
+#board{display:grid;grid-template-columns:minmax(90px,auto) repeat(3,auto);gap:3px 16px;margin-top:4px;line-height:1.25}#board>:nth-child(4n+1){text-align:left}#board i{font-size:16px}
+#keyhint{padding:0 7px;border:1.5px solid #35353a88;border-radius:5px 4px 6px 4px;font-size:15px}
+.who{padding-left:6px;border-left:6px solid;border-radius:3px 1px 4px 2px}
+#talk{position:absolute;left:24px;bottom:20px;width:clamp(220px,22vw,310px);font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+#talk h2{font-size:15px;color:#5c5c62}#talk section{padding:5px 10px 7px;background:#f8f6f09c}#talk section+section{margin-top:3px}#talk.quiet section+section{display:none}
+#feed:empty::after{content:"None yet"}#feed,#chat{display:grid;gap:2px}
+#say{width:100%;height:30px;margin-top:4px;padding:0 2px;border:0;border-radius:0;outline:0;background:var(--rule) bottom/100% 7px no-repeat;user-select:text}#say::placeholder{color:#5c5c62;opacity:1}#say:focus{background-color:var(--paper)}#say:focus::placeholder{color:transparent}
+@keyframes come{from{opacity:0;transform:translateY(6px)}}.new{animation:come .18s}@media(prefers-reduced-motion:reduce){.new{animation:none}}
+#gun{position:absolute;right:24px;bottom:18px;text-align:right;font-size:19px;line-height:1.1}#gun #ammo{font-size:40px;line-height:1}
+#arms,#weapon{grid-area:1/1}#arms.on+#weapon{opacity:0}#pick{display:grid;justify-items:end;margin-bottom:4px}#arms{display:flex;gap:14px;opacity:0;transition:opacity .4s}#arms.on{opacity:1;transition:none}#arms span{color:#5c5c62}#arms b{color:var(--hot)}
+#hits span{position:absolute;left:0;top:0;font-size:25px;line-height:1;will-change:transform}#hits .head{font-size:40px;color:#c22a16}#hits .legs{font-size:20px;color:#55555b}#hits .none{font-size:19px;color:#55555b}
+#scope{position:absolute;left:50%;top:50%;width:84vmin;height:84vmin;margin:-42vmin;border:3px solid var(--ink);border-radius:50%;box-shadow:0 0 0 100vmax #f8f6f0f0;display:none;background:linear-gradient(var(--ink),var(--ink)) center/1.5px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) center/100% 1.5px no-repeat}#scope.on{display:block}
+#hud #cross.away{display:none}
 #cross,#marker{position:absolute;left:50%;top:50%}
 #cross i{position:absolute;background:var(--ink);box-shadow:0 0 0 1.5px var(--paper);border-radius:2px}
-#cross.off{opacity:.3}#cross.on i{background:#d23c28}#gun.low b,#life.low b{color:#c22a16}#what{font-style:normal}
-#hud #board{top:20px;right:20px;bottom:auto;padding:4px 10px;display:grid;grid-template-columns:auto auto auto;gap:3px 14px;font-size:19px;line-height:1.2;text-align:right;rotate:.4deg}#board span:nth-child(3n+1){text-align:left;padding-left:9px;border-left:7px solid var(--ink);border-radius:3px 1px 4px 2px}#board span:nth-child(3n){min-width:52px;color:#5c5c62}
+#cross.off{opacity:.3}#cross.on i{background:#d23c28}#gun.low #ammo{color:#c22a16}
 #hurt{position:absolute;inset:0;opacity:0;transition:opacity .35s;background:var(--red) center/256px;-webkit-mask-image:radial-gradient(ellipse at center,transparent 48%,#000 100%);mask-image:radial-gradient(ellipse at center,transparent 48%,#000 100%)}#hurt.on{opacity:1;transition:none}
 #cross i:nth-child(1){width:2.5px;height:10px;left:-1.25px;bottom:0;transform:translateY(calc(-1*var(--gap))) rotate(3deg)}#cross i:nth-child(2){width:2.5px;height:10px;left:-1.25px;top:0;transform:translateY(var(--gap)) rotate(-3deg)}
 #cross i:nth-child(3){height:2.5px;width:10px;top:-1.25px;right:0;transform:translateX(calc(-1*var(--gap))) rotate(-3deg)}#cross i:nth-child(4){height:2.5px;width:10px;top:-1.25px;left:0;transform:translateX(var(--gap)) rotate(3deg)}
@@ -78,11 +93,16 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0}d
 <body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
-  <div id="cross"><i></i><i></i><i></i><i></i><i></i></div><div id="marker"></div><div id="blocked" hidden></div>
+  <div id="scope"></div><div id="cross"><i></i><i></i><i></i><i></i><i></i></div><div id="marker"></div><div id="blocked" hidden></div>
   <div id="tip" class="card" role="status" hidden></div>
-  <div id="hurt"></div><div id="board" class="out card" hidden></div>
-  <div class="out card" id="left"><span id="life" hidden><b id="health">100</b>Health</span><span><b id="downs">0</b><i id="what">Targets down</i></span><span id="accbox"><b id="acc">0%</b>Accuracy</span></div>
-  <div class="out card" id="gun"><b id="ammo">30</b> <span id="mag">/ 30</span></div>
+  <div id="hurt"></div><div id="hits" aria-hidden="true"></div>
+  <div id="life"><div id="bar"><div id="level"></div></div><b id="health" aria-label="Health">200</b><span id="kills"><b id="downs">0</b> <span id="word">kills</span></span></div>
+  <div id="scores">Scores <span id="keyhint">Tab</span><div id="table" hidden><div id="board"></div><i id="extra"></i></div></div>
+  <div id="talk">
+    <section><h2>Eliminations</h2><div id="feed" role="log"></div></section>
+    <section><h2>Chat</h2><div id="chat" role="log"></div><input id="say" maxlength="120" placeholder="Press Enter to write" aria-label="Message to the other players" autocomplete="off"></section>
+  </div>
+  <div id="gun"><div id="pick"><div id="arms"></div><span id="weapon">Rifle</span></div><b id="ammo">30</b> <span id="mag">/ 30</span></div>
 </div>
 <main id="menu">
   <div id="spin" role="slider" tabindex="0" aria-label="Turn your character" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></div>
@@ -108,6 +128,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0}d
       <label for="smooth">Camera smoothing<output id="smoothval" for="smooth"></output><input id="smooth" type="range" min="0" max="1" step="0.1" value="0"></label>
       <label for="raw">Raw mouse input, for gaming mice<input id="raw" type="checkbox"></label>
       <label for="sound">Sound<input id="sound" type="checkbox" checked></label>
+      <label for="chatting">Chat with other players<input id="chatting" type="checkbox" checked></label>
       <div class="pair"><button id="match" class="line" disabled>Match my mouse</button><button id="best" class="line">Recommended</button></div>
     </div>
     <div>
@@ -121,6 +142,9 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0}d
         <dt>Space</dt><dd>Jump</dd>
         <dt>C</dt><dd>Crouch</dd>
         <dt>R</dt><dd>Reload</dd>
+        <dt>1 2 3, wheel</dt><dd>Change weapon</dd>
+        <dt>Enter</dt><dd>Chat</dd>
+        <dt>Tab</dt><dd>Scores</dd>
         <dt>Q</dt><dd>Swap shoulder</dd>
         <dt>T</dt><dd>Back to start</dd>
         <dt>- and =</dt><dd>Mouse speed</dd>
@@ -141,6 +165,7 @@ b.textContent="Could not start";document.getElementById("note").textContent=!gl?
 <script src="js/config.js"></script>
 <script src="js/net.js"></script>
 <script src="js/others.js"></script>
+<script src="js/hud.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

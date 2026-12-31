@@ -169,5 +169,18 @@ const INK = (() => {
     const root = document.documentElement.style; root.setProperty("--crayon", fill(LOOK.accent, 0.42, 0.5)); root.setProperty("--red", fill(0xd23c28, 0, 0.9)); root.setProperty("--shade", fill(LOOK.ink, 0, 0.2));
   }
   const resize = (w, h, scale) => { shared.res.value.set(w, h); shared.thick.value = scale; };
-  return { css, shared, soft, paint, outline, lines, blocks, star, scribble, horizon, page, resize };
+  // ---- a health bar that always faces you
+  let rim = null;
+  function meter() {
+    if (!rim) {
+      const [c, g] = canvas(256, 40); g.fillStyle = css(LOOK.paper); g.strokeStyle = css(LOOK.ink); g.lineWidth = 7; g.lineJoin = "round"; g.beginPath(); g.moveTo(5, 7); g.lineTo(251, 5); g.lineTo(250, 34); g.lineTo(6, 35); g.closePath(); g.fill(); g.stroke();
+      rim = new THREE.CanvasTexture(c); rim.colorSpace = THREE.SRGBColorSpace;
+    }
+    const group = new THREE.Group(), look = { depthWrite: false, fog: false, toneMapped: false }, frame = new THREE.Sprite(new THREE.SpriteMaterial({ map: rim, ...look })), fill = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xd23c28, ...look })), W = 0.84;
+    frame.scale.set(0.9, 0.14, 1); frame.renderOrder = 1; fill.renderOrder = 2; group.add(frame, fill);
+    return { group, set(k) { k = Math.max(0, Math.min(1, k)); fill.visible = k > 0.005; fill.scale.set(W * Math.max(k, 0.005), 0.076, 1); fill.center.set(0.5 / Math.max(k, 0.005), 0.5); }, // the left end stays where it is
+      size(far) { group.scale.setScalar(Math.max(1, Math.min(2.4, far / 13))); } };
+  }
+
+  return { css, shared, meter, soft, paint, outline, lines, blocks, star, scribble, horizon, page, resize };
 });

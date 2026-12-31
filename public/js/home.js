@@ -1,6 +1,6 @@
 // The home screen: your character on a round stand in the arena. Drag to spin it, or pick the weapon to look at it.
 // It borrows the real player model, and the game puts the model back by itself on the first frame of play.
-const HOME = ({ sun, scene, camera, renderer, ink, paint, me, items }) => {
+const HOME = ({ sun, scene, camera, renderer, ink, paint, me, held: inHand, take, items }) => {
   const $ = id => document.getElementById(id), ease = (rate, dt) => 1 - Math.exp(-rate * dt), FULL = Math.PI * 2;
   const SPOT = { x: 0, y: 0.14, z: 23.5 }, EYE = { y: 1.45, z: 29.4 }; // where the character stands, and where it is seen from
   const FRONT = -2.75, WHOLE = { turn: null, height: 0.92, zoom: 1 };
@@ -23,7 +23,7 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, items }) => {
     sun.target.updateMatrixWorld(); Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s }); sun.shadow.camera.updateProjectionMatrix();
   };
 
-  let angle = FRONT, speed = 0, goal = null, held = null, view = WHOLE, height = WHOLE.height, zoom = 1, lift = null, odd = false;
+  let angle = FRONT, speed = 0, goal = null, hold = null, view = WHOLE, height = WHOLE.height, zoom = 1, lift = null, odd = false;
 
   // ---- weapon rows, each with a picture taken from the real model
   const picture = parts => {
@@ -48,11 +48,11 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, items }) => {
     const b = document.createElement("button"), name = document.createElement("b"), state = document.createElement("span"), about = document.createElement("em");
     b.className = "item"; b.type = "button"; name.textContent = item.name; about.textContent = item.about;
     b.append(picture(item.parts), name, state, about); $("kit").append(b);
-    b.addEventListener("click", () => show(view === item ? WHOLE : item, true));
+    b.addEventListener("click", () => { const again = view === item; take(items.indexOf(item)); show(again ? WHOLE : item, true); });
     return { b, item, state };
   });
   function show(next, move) {
-    view = next; cards.forEach(c => c.b.setAttribute("aria-pressed", c.item === view));
+    view = next; cards.forEach(c => c.b.setAttribute("aria-pressed", items.indexOf(c.item) === inHand()));
     if (move) turnTo(view.turn ?? FRONT);
   }
   const turnTo = to => { speed = 0; goal = angle + Math.atan2(Math.sin(to - angle), Math.cos(to - angle)); }; // the short way round
@@ -60,13 +60,13 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, items }) => {
   // ---- spinning
   const spin = $("spin");
   const touched = () => { goal = null; };
-  spin.addEventListener("pointerdown", e => { if (e.button) return; held = { id: e.pointerId, x: e.clientX, at: e.timeStamp }; speed = 0; goal = null; spin.setPointerCapture(e.pointerId); });
+  spin.addEventListener("pointerdown", e => { if (e.button) return; hold = { id: e.pointerId, x: e.clientX, at: e.timeStamp }; speed = 0; goal = null; spin.setPointerCapture(e.pointerId); });
   spin.addEventListener("pointermove", e => {
-    if (held?.id !== e.pointerId) return;
-    const d = (e.clientX - held.x) * 0.011, t = Math.max(0.004, (e.timeStamp - held.at) / 1000); if (!d) return;
-    touched(); angle += d; speed += (d / t - speed) * 0.5; held.x = e.clientX; held.at = e.timeStamp;
+    if (hold?.id !== e.pointerId) return;
+    const d = (e.clientX - hold.x) * 0.011, t = Math.max(0.004, (e.timeStamp - hold.at) / 1000); if (!d) return;
+    touched(); angle += d; speed += (d / t - speed) * 0.5; hold.x = e.clientX; hold.at = e.timeStamp;
   });
-  const drop = e => { if (held?.id !== e.pointerId) return; if (e.timeStamp - held.at > 80 || still.matches) speed = 0; speed = Math.max(-14, Math.min(14, speed)); held = null; };
+  const drop = e => { if (hold?.id !== e.pointerId) return; if (e.timeStamp - hold.at > 80 || still.matches) speed = 0; speed = Math.max(-14, Math.min(14, speed)); hold = null; };
   for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) spin.addEventListener(n, drop);
   spin.addEventListener("dblclick", () => show(WHOLE, true));
   spin.addEventListener("keydown", e => {
@@ -89,26 +89,26 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, me, items }) => {
     camera.fov = 2 * Math.atan(half / (EYE.z - SPOT.z)) * 180 / Math.PI; camera.aspect = w / Math.max(1, h);
     camera.setViewOffset(w, h, side / 2, h / 2 - top - room / 2, w, h); // also updates the lens
   }
-  const m = me.motion, rest = () => { m.clear(); Object.assign(m, { grounded: 1, wasGrounded: 1, sinceShot: 9, lastShot: 9 }); };
+  const m = me.motion, rest = () => { m.clear(); Object.assign(m, { grounded: 1, wasGrounded: 1, sinceShot: 9, lastShot: 9, gun: inHand(), wasGun: inHand() }); };
   let due = 0;
   function pose() { // the same moves as in play: at ease, and rifle up when you look at it
-    m.posing = 1; m.facing = m.yaw = angle; m.aiming = view === WHOLE ? 0 : 1; me.body.visible = true; stand.rotation.y = angle;
+    m.posing = 1; m.gun = inHand(); m.facing = m.yaw = angle; m.aiming = view === WHOLE ? 0 : 1; me.body.visible = true; stand.rotation.y = angle;
     if (still.matches) for (let i = 0; i < 90; i++) me.step(1 / 60, SPOT.x, SPOT.y, SPOT.z); else me.step(Math.min(0.05, due), SPOT.x, SPOT.y, SPOT.z);
     if (still.matches) m.time = 0; due = 0;
   }
   return {
     enter() {
       rest();
-      stand.visible = true; light(true); haze.set(...HAZE); lift = null; angle = FRONT; speed = 0; goal = held = null; show(WHOLE); height = view.height; zoom = 1;
+      stand.visible = true; light(true); haze.set(...HAZE); lift = null; angle = FRONT; speed = 0; goal = hold = null; show(WHOLE); height = view.height; zoom = 1;
       cards.forEach(c => c.state.textContent = c.item.state());
     },
-    leave() { rest(); stand.visible = false; light(false); haze.set(...CLEAR); held = null; box.close(); camera.clearViewOffset(); },
+    leave() { rest(); stand.visible = false; light(false); haze.set(...CLEAR); hold = null; box.close(); camera.clearViewOffset(); },
     // Returns true when the picture has changed.
     update(dt, forced) {
       if (box.open && !forced) return false; // rest behind the frosted settings
       const before = angle, q = still.matches ? 1 : ease(9, dt);
       if (goal !== null) { angle += (goal - angle) * q; if (Math.abs(goal - angle) < 0.002) { angle = goal; goal = null; } }
-      else if (!held) { angle += speed * dt; speed *= 1 - ease(2.6, dt); if (Math.abs(speed) < 0.02) speed = 0; }
+      else if (!hold) { angle += speed * dt; speed *= 1 - ease(2.6, dt); if (Math.abs(speed) < 0.02) speed = 0; }
       const dh = view.height - height, dz = view.zoom - zoom; height += dh * q; zoom += dz * q; due += dt;
       const busy = angle !== before || Math.abs(dh) + Math.abs(dz) > 0.001 || (lift !== null && narrow() && Math.abs(lift - footSize()) > 0.5);
       odd = !odd; if (!busy && !forced && (still.matches || odd)) return false; // breathing needs only half the frames

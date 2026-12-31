@@ -1,4 +1,4 @@
-/// The rules: looking, moving, the camera and the rifle. The browser owns the memory and calls in once a frame.
+/// The rules: looking, moving, the camera and the weapons. The browser owns the memory and calls in once a frame.
 namespace greybox
 
 /// Everything that changes from frame to frame. All numbers, so the browser can read it in place; yes and no are 1 and 0.
@@ -45,7 +45,8 @@ pub struct State {
     pub follow_x: f64
     pub follow_z: f64
     pub reach: f64
-    // the rifle
+    // the weapon in hand: 0 rifle, 1 shotgun, 2 sniper
+    pub gun: f64
     pub ammo: f64
     pub cooldown: f64
     pub reload: f64
@@ -53,6 +54,13 @@ pub struct State {
     pub since_shot: f64
     pub burst: f64
     pub click: f64
+    // rounds left in the weapons not in hand, and seconds until each may fire
+    pub ammo_0: f64
+    pub ammo_1: f64
+    pub ammo_2: f64
+    pub wait_0: f64
+    pub wait_1: f64
+    pub wait_2: f64
     // answers
     pub pivot_x: f64
     pub pivot_height: f64
@@ -69,7 +77,8 @@ pub struct State {
     pub nz: f64
     /// What was hit: -2 nothing, -1 a wall, or the number of the target.
     pub struck: f64
-    pub head: f64
+    /// Where: 0 head, 1 body, 2 legs.
+    pub zone: f64
     pub obstructed: f64
 }
 
@@ -81,6 +90,21 @@ pub struct Foe {
     pub z: f64
     pub dead: f64
     pub k: f64
+}
+
+/// Where one bullet or pellet ended.
+@repr(C) @derive(Copy, std.Json)
+pub struct Landing {
+    pub struck: f64
+    pub zone: f64
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub nx: f64
+    pub ny: f64
+    pub nz: f64
+    /// Metres to the one who was hit.
+    pub far: f64
 }
 
 /// Half width, bottom, top, half depth. The first is the head.
@@ -118,7 +142,7 @@ fn turn_view(mut s: State, dt: f64) {
 
 /// Each kick is played over a few frames, then most of it settles back once firing stops.
 fn settle_recoil(mut s: State, dt: f64) {
-    let r = RifleTuning {}
+    let r = ShotTuning {}
     let c = CameraTuning {}
     let snap = ease(r.recoil_snap, dt)
     let up = s.kick * snap
@@ -273,10 +297,11 @@ fn move_player(solids: [Solid], foes: [Foe], mut s: State, dt: f64) {
 fn move_camera(solids: [Solid], mut s: State, dt: f64) {
     let c = CameraTuning {}
     let aiming = yes(s.want_aim)
+    let g = gun(s.gun)
     s.aim += (s.want_aim - s.aim) * ease(16.0, dt)
     s.pivot_y += ((if yes(s.crouched) { c.crouch_pivot } else { c.stand_pivot }) - s.pivot_y) * ease(14.0, dt)
-    s.shoulder += (s.side * (if aiming { c.aim_shoulder } else { c.shoulder }) - s.shoulder) * ease(12.0, dt)
-    let fov = if aiming { c.aim_fov } else if yes(s.sprinting) { c.sprint_fov } else { c.fov }
+    s.shoulder += (s.side * (if aiming { g.aim_shoulder } else { c.shoulder }) - s.shoulder) * ease(12.0, dt)
+    let fov = if aiming { g.aim_fov } else if yes(s.sprinting) { c.sprint_fov } else { c.fov }
     s.fov += (fov - s.fov) * ease(if aiming { c.aim_zoom_rate } else { c.zoom_rate }, dt)
     s.step_lag = clamp(s.step_lag * (1.0 - ease(c.step_follow, dt)), -0.6, 0.6)
 
@@ -307,7 +332,7 @@ fn move_camera(solids: [Solid], mut s: State, dt: f64) {
         y: right.z * dir.x - right.x * dir.z,
         z: right.x * dir.y - right.y * dir.x,
     }
-    let full = c.distance + (c.aim_distance - c.distance) * s.aim
+    let full = c.distance + (g.aim_distance - c.distance) * s.aim
     let room: f64 = full
     let soft: f64 = full
     // feel for walls to either side and start moving in before one gets in the way
@@ -340,15 +365,15 @@ fn move_camera(solids: [Solid], mut s: State, dt: f64) {
 // ---- shooting
 
 @derive(Copy)
-struct Strike { distance: f64, foe: f64, head: f64, hit: Hit, point: Vec3 }
+struct Strike { distance: f64, foe: f64, zone: f64, hit: Hit, point: Vec3 }
 
 /// Nearest thing along a ray, walls or foes. The distance is infinite for a miss.
 fn cast_all(solids: [Solid], foes: [Foe], o: Vec3, d: Vec3, range: f64) -> Strike {
-    let pad = RifleTuning {}.hit_padding
+    let pad = ShotTuning {}.hit_padding
     let hit = cast_solids(solids, o, d, range)
     if hit.distance == std.f64.INFINITY { hit.distance = range + 0.000001 }
     let foe: f64 = -1.0
-    let head: f64 = 0.0
+    let zone: f64 = 1.0
     for n in 0..foes.len() {
         let t = foes[n]
         if yes(t.dead) { continue }
@@ -358,7 +383,7 @@ fn cast_all(solids: [Solid], foes: [Foe], o: Vec3, d: Vec3, range: f64) -> Strik
             let hi = Vec3 { x: t.x + b[0] + pad, y: t.y + b[2] * t.k + (if i == 0 { pad } else { 0.0 }), z: t.z + b[3] + pad }
             if ray_box(o, d, lo, hi, 0.0, mut hit) {
                 foe = n.to_f64()
-                head = flag(i == 0)
+                zone = i.to_f64()
             }
         }
     }
@@ -366,7 +391,7 @@ fn cast_all(solids: [Solid], foes: [Foe], o: Vec3, d: Vec3, range: f64) -> Strik
     Strike {
         distance: if missed { std.f64.INFINITY } else { hit.distance },
         foe: if missed { -2.0 } else { foe },
-        head: head,
+        zone: zone,
         hit: hit,
         point: o.plus(d, std.f64.min(range, hit.distance)),
     }
@@ -374,7 +399,7 @@ fn cast_all(solids: [Solid], foes: [Foe], o: Vec3, d: Vec3, range: f64) -> Strik
 
 /// The crosshair picks the spot, then the bullet flies there from the player, so cover really blocks shots.
 fn trace(solids: [Solid], foes: [Foe], mut s: State, line: Vec3) {
-    let r = RifleTuning {}
+    let r = ShotTuning {}
     let seen = cast_all(solids, foes, Vec3 { x: s.pivot_x, y: s.pivot_height, z: s.pivot_z }, line, r.range)
     let chest = Vec3 { x: s.px, y: s.py + (if yes(s.crouched) { r.crouch_muzzle } else { r.stand_muzzle }), z: s.pz }
     let gap = seen.point.plus(chest, -1.0)
@@ -384,7 +409,7 @@ fn trace(solids: [Solid], foes: [Foe], mut s: State, line: Vec3) {
     let landed = path.distance < std.f64.INFINITY
     let end = if landed { path } else { seen }
     s.struck = end.foe
-    s.head = end.head
+    s.zone = end.zone
     s.nx = end.hit.nx
     s.ny = end.hit.ny
     s.nz = end.hit.nz
@@ -395,44 +420,104 @@ fn trace(solids: [Solid], foes: [Foe], mut s: State, line: Vec3) {
 }
 
 fn spread(s: State) -> f64 {
-    let r = RifleTuning {}
+    let r = ShotTuning {}
+    let g = gun(s.gun)
     let speed = std.f64.hypot(s.vx, s.vz)
-    let steady = r.hip_spread + (r.aim_spread - r.hip_spread) * s.aim + s.bloom * (1.0 + (r.aim_bloom - 1.0) * s.aim)
-        + r.move_spread * clamp(speed / PlayerTuning {}.walk_speed, 0.0, 1.5) * (1.0 - s.aim * 0.6)
-    steady * (if yes(s.crouched) { r.crouch_spread } else { 1.0 }) + (if yes(s.grounded) { 0.0 } else { r.air_spread })
+    let steady = g.hip_spread + (g.aim_spread - g.hip_spread) * s.aim + s.bloom * (1.0 + (r.aim_bloom - 1.0) * s.aim)
+        + g.move_spread * clamp(speed / PlayerTuning {}.walk_speed, 0.0, 1.5) * (1.0 - s.aim * 0.6)
+    steady * (if yes(s.crouched) { r.crouch_spread } else { 1.0 }) + (if yes(s.grounded) { 0.0 } else { g.air_spread })
 }
 
-fn shoot(solids: [Solid], foes: [Foe], mut s: State, chance_a: f64, chance_b: f64) {
-    let r = RifleTuning {}
+/// How wide the pellets of one shot fan out.
+fn fan(s: State) -> f64 { gun(s.gun).pellet_spread * (1.0 - 0.3 * s.aim) }
+
+fn shoot(solids: [Solid], foes: [Foe], mut s: State, chance_a: f64, chance_b: f64, mut landed: [Landing]) {
+    let r = ShotTuning {}
+    let g = gun(s.gun)
     let a = chance_a * std.f64.PI * 2.0
     let off = chance_b * spread(s) // shots gather towards the middle
     s.ammo -= 1.0
-    s.cooldown += 1.0 / r.shots_per_second
+    s.cooldown += 1.0 / g.shots_per_second
     s.since_shot = 0.0
     s.click = 0.0
-    s.fired = 1.0
-    let line = view_dir(s.yaw - std.f64.cos(a) * off / std.f64.max(0.3, std.f64.cos(s.pitch)), s.pitch + std.f64.sin(a) * off)
-    trace(solids, foes, mut s, line)
+    s.fired = std.f64.min(g.pellets, landed.len().to_f64())
+    let wide = std.f64.max(0.3, std.f64.cos(s.pitch))
+    for i in 0..s.fired.to_u64() {
+        // pellets always fan out evenly, only turned a little differently each time, so luck decides less
+        let n = i.to_f64()
+        let round = a + n * 2.39996
+        let out = fan(s) * std.f64.sqrt(n / g.pellets)
+        let left = std.f64.cos(a) * off + std.f64.cos(round) * out
+        let up = std.f64.sin(a) * off + std.f64.sin(round) * out
+        trace(solids, foes, mut s, view_dir(s.yaw - left / wide, s.pitch + up))
+        let far: f64 = 0.0
+        if s.struck >= 0.0 {
+            let foe = foes[s.struck.to_u64()]
+            far = std.f64.hypot(std.f64.hypot(foe.x - s.px, foe.z - s.pz), foe.y - s.py)
+        }
+        landed[i] = Landing { struck: s.struck, zone: s.zone, x: s.end_x, y: s.end_y, z: s.end_z, nx: s.nx, ny: s.ny, nz: s.nz, far: far }
+    }
     let k = (1.0 + (r.aim_recoil - 1.0) * s.aim) * (if yes(s.crouched) { r.crouch_recoil } else { 1.0 })
-    s.kick += r.recoil_up * k * (if s.burst < r.climb_shots { 1.0 } else { r.late_climb })
-    s.kick_yaw -= r.recoil_side * k * SIDE_PATTERN[s.burst.to_u64() % SIDE_PATTERN.len()]
+    s.kick += g.recoil_up * k * (if s.burst < r.climb_shots { 1.0 } else { r.late_climb })
+    s.kick_yaw -= g.recoil_side * k * SIDE_PATTERN[s.burst.to_u64() % SIDE_PATTERN.len()]
     s.burst += 1.0
-    s.bloom = std.f64.min(r.bloom_max, s.bloom + r.bloom_per_shot)
+    s.bloom = std.f64.min(r.bloom_max, s.bloom + g.bloom_per_shot)
 }
 
 fn start_reload(mut s: State) {
-    let r = RifleTuning {}
-    if s.reload <= 0.0 && s.ammo < r.magazine {
-        s.reload = r.reload_time
+    let g = gun(s.gun)
+    if s.reload <= 0.0 && s.ammo < g.magazine {
+        s.reload = g.reload_time
         s.click = 0.0
     }
 }
 
-fn work_rifle(solids: [Solid], foes: [Foe], mut s: State, dt: f64, chance_a: f64, chance_b: f64) {
-    let r = RifleTuning {}
+/// Put one weapon away and take out another. Each keeps its rounds, and its pause between shots runs on, so swapping never fires faster.
+fn change_gun(mut s: State, to: f64) -> bool {
+    if to == s.gun || !(to == 0.0 || to == 1.0 || to == 2.0) { return false }
+    if s.gun == 0.0 {
+        s.ammo_0 = s.ammo
+        s.wait_0 = s.cooldown
+    } else if s.gun == 1.0 {
+        s.ammo_1 = s.ammo
+        s.wait_1 = s.cooldown
+    } else {
+        s.ammo_2 = s.ammo
+        s.wait_2 = s.cooldown
+    }
+    s.gun = to
+    s.ammo = if to == 0.0 { s.ammo_0 } else if to == 1.0 { s.ammo_1 } else { s.ammo_2 }
+    s.cooldown = std.f64.max(gun(to).draw_time, if to == 0.0 { s.wait_0 } else if to == 1.0 { s.wait_1 } else { s.wait_2 })
+    s.reload = 0.0
+    s.bloom = 0.0
+    s.burst = 0.0
+    s.click = 0.0
+    s.since_shot = 9.0
+    true
+}
+
+/// Every weapon full and ready.
+fn refill(mut s: State) {
+    s.ammo_0 = gun(0.0).magazine
+    s.ammo_1 = gun(1.0).magazine
+    s.ammo_2 = gun(2.0).magazine
+    s.wait_0 = 0.0
+    s.wait_1 = 0.0
+    s.wait_2 = 0.0
+    s.ammo = gun(s.gun).magazine
+    s.cooldown = 0.0
+    s.reload = 0.0
+    s.since_shot = 9.0
+}
+
+fn work_rifle(solids: [Solid], foes: [Foe], mut s: State, dt: f64, chance_a: f64, chance_b: f64, mut landed: [Landing]) {
+    let r = ShotTuning {}
     let wants = yes(s.want_fire) || s.click > 0.0
     s.fired = 0.0
     s.cooldown -= dt
+    s.wait_0 -= dt
+    s.wait_1 -= dt
+    s.wait_2 -= dt
     s.since_shot += dt
     s.click -= dt
     if s.since_shot > r.bloom_delay { s.bloom = std.f64.max(0.0, s.bloom - r.bloom_recovery * dt) }
@@ -441,7 +526,7 @@ fn work_rifle(solids: [Solid], foes: [Foe], mut s: State, dt: f64, chance_a: f64
         s.reload -= dt
         s.cooldown = std.f64.max(0.0, s.cooldown)
         if s.reload <= 0.0 {
-            s.ammo = r.magazine
+            s.ammo = gun(s.gun).magazine
             s.burst = 0.0
         }
         return
@@ -451,7 +536,7 @@ fn work_rifle(solids: [Solid], foes: [Foe], mut s: State, dt: f64, chance_a: f64
         return
     }
     // leftover time carries into the next shot, so the fire rate is the same at every frame rate
-    if wants && s.cooldown <= 0.0 { shoot(solids, foes, mut s, chance_a, chance_b) }
+    if wants && s.cooldown <= 0.0 { shoot(solids, foes, mut s, chance_a, chance_b, mut landed) }
     else if !wants { s.cooldown = std.f64.max(0.0, s.cooldown) }
 }
 
@@ -468,12 +553,19 @@ pub fn core_move(solids: [Solid], foes: [Foe], mut s: State, dt: f64) {
     move_camera(solids, mut s, dt)
 }
 
-/// One frame of the rifle. The two chances, from 0 to 1, scatter a shot.
+/// One frame of the weapon in hand. The two chances, from 0 to 1, scatter a shot. `fired` then says how many places in `landed` count.
 @export("core_rifle")
 @budget(max_heap_allocs: 0)
-pub fn core_rifle(solids: [Solid], foes: [Foe], mut s: State, dt: f64, chance_a: f64, chance_b: f64) {
-    work_rifle(solids, foes, mut s, dt, chance_a, chance_b)
+pub fn core_rifle(solids: [Solid], foes: [Foe], mut s: State, dt: f64, chance_a: f64, chance_b: f64, mut landed: [Landing]) {
+    work_rifle(solids, foes, mut s, dt, chance_a, chance_b, mut landed)
 }
+
+/// Answers 1 if the weapon in hand changed.
+@export("core_change_gun")
+pub fn core_change_gun(mut s: State, to: f64) -> u32 { if change_gun(mut s, to) { 1 } else { 0 } }
+
+@export("core_refill")
+pub fn core_refill(mut s: State) { refill(mut s) }
 
 @export("core_reload")
 pub fn core_reload(mut s: State) { start_reload(mut s) }
@@ -486,17 +578,17 @@ pub fn core_trace(solids: [Solid], foes: [Foe], mut s: State, x: f64, y: f64, z:
 }
 
 @export("core_spread")
-pub fn core_spread(s: State) -> f64 { spread(s) }
+pub fn core_spread(s: State) -> f64 { spread(s) + fan(s) * 0.9 }
 
 @derive(std.Json)
-struct Facts { tuning: Tuning, look: Look, targets: Vec<TargetSpot>, state: State, score: Match, body: Body, dummy: Dummy }
+struct Facts { tuning: Tuning, look: Look, targets: Vec<TargetSpot>, state: State, landing: Landing, score: Match, body: Body, dummy: Dummy }
 
 /// The numbers the browser also needs, as text, so they are written down in one place only.
 /// Called with every field of the state and the match set to its own position, it also tells the browser which field is where.
 /// Returns the length, or 0 if it does not fit.
 @export("core_facts")
-pub fn core_facts(places: State, score: Match, body: Body, dummy: Dummy, mut out: [u8]) -> u32 {
-    let text = std.json.encode(Facts { tuning: tuning(), look: look(), targets: target_spots(), state: places, score: score, body: body, dummy: dummy })
+pub fn core_facts(places: State, landing: Landing, score: Match, body: Body, dummy: Dummy, mut out: [u8]) -> u32 {
+    let text = std.json.encode(Facts { tuning: tuning(), look: look(), targets: target_spots(), state: places, landing: landing, score: score, body: body, dummy: dummy })
     if text.len() > out.len() { return 0 }
     for i in 0..text.len() { out[i] = text.byte(i) }
     text.len().to_u32()
