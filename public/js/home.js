@@ -1,6 +1,6 @@
 // The home screen: your character on a round stand in the arena. Drag to spin it, or pick the weapon to look at it.
 // It borrows the real player model, and the game puts the model back by itself on the first frame of play.
-const HOME = ({ sun, scene, camera, renderer, ink, paint, body, legs, torso, arms, gun, head, flash, items }) => {
+const HOME = ({ sun, scene, camera, renderer, ink, paint, me, items }) => {
   const $ = id => document.getElementById(id), ease = (rate, dt) => 1 - Math.exp(-rate * dt), FULL = Math.PI * 2;
   const SPOT = { x: 0, y: 0.14, z: 23.5 }, EYE = { y: 1.45, z: 29.4 }; // where the character stands, and where it is seen from
   const FRONT = -2.75, WHOLE = { turn: null, height: 0.92, zoom: 1 };
@@ -23,7 +23,7 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, body, legs, torso, arm
     sun.target.updateMatrixWorld(); Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s }); sun.shadow.camera.updateProjectionMatrix();
   };
 
-  let angle = FRONT, speed = 0, goal = null, held = null, view = WHOLE, height = WHOLE.height, zoom = 1, time = 0, lift = null, odd = false;
+  let angle = FRONT, speed = 0, goal = null, held = null, view = WHOLE, height = WHOLE.height, zoom = 1, lift = null, odd = false;
 
   // ---- weapon rows, each with a picture taken from the real model
   const picture = parts => {
@@ -89,26 +89,27 @@ const HOME = ({ sun, scene, camera, renderer, ink, paint, body, legs, torso, arm
     camera.fov = 2 * Math.atan(half / (EYE.z - SPOT.z)) * 180 / Math.PI; camera.aspect = w / Math.max(1, h);
     camera.setViewOffset(w, h, side / 2, h / 2 - top - room / 2, w, h); // also updates the lens
   }
-  function pose() {
-    const breath = still.matches ? 0 : Math.sin(time * 1.9);
-    body.visible = true; body.position.set(SPOT.x, SPOT.y, SPOT.z); body.rotation.x = 0; body.rotation.y = stand.rotation.y = angle;
-    legs.forEach(l => { l.position.y = 0.85; l.scale.y = 1; l.rotation.x = 0; });
-    torso.position.y = 0.85 + breath * 0.006; torso.rotation.x = 0; arms.rotation.x = -0.3 + breath * 0.018; head.rotation.x = breath * 0.012;
-    gun.rotation.z = 0; gun.position.z = -0.4; flash.visible = false;
+  const m = me.motion, rest = () => { m.clear(); Object.assign(m, { grounded: 1, wasGrounded: 1, sinceShot: 9, lastShot: 9 }); };
+  let due = 0;
+  function pose() { // the same moves as in play: at ease, and rifle up when you look at it
+    m.posing = 1; m.facing = m.yaw = angle; m.aiming = view === WHOLE ? 0 : 1; me.body.visible = true; stand.rotation.y = angle;
+    if (still.matches) for (let i = 0; i < 90; i++) me.step(1 / 60, SPOT.x, SPOT.y, SPOT.z); else me.step(Math.min(0.05, due), SPOT.x, SPOT.y, SPOT.z);
+    if (still.matches) m.time = 0; due = 0;
   }
   return {
     enter() {
+      rest();
       stand.visible = true; light(true); haze.set(...HAZE); lift = null; angle = FRONT; speed = 0; goal = held = null; show(WHOLE); height = view.height; zoom = 1;
       cards.forEach(c => c.state.textContent = c.item.state());
     },
-    leave() { stand.visible = false; light(false); haze.set(...CLEAR); held = null; box.close(); camera.clearViewOffset(); },
+    leave() { rest(); stand.visible = false; light(false); haze.set(...CLEAR); held = null; box.close(); camera.clearViewOffset(); },
     // Returns true when the picture has changed.
     update(dt, forced) {
       if (box.open && !forced) return false; // rest behind the frosted settings
       const before = angle, q = still.matches ? 1 : ease(9, dt);
       if (goal !== null) { angle += (goal - angle) * q; if (Math.abs(goal - angle) < 0.002) { angle = goal; goal = null; } }
       else if (!held) { angle += speed * dt; speed *= 1 - ease(2.6, dt); if (Math.abs(speed) < 0.02) speed = 0; }
-      const dh = view.height - height, dz = view.zoom - zoom; height += dh * q; zoom += dz * q; time += dt;
+      const dh = view.height - height, dz = view.zoom - zoom; height += dh * q; zoom += dz * q; due += dt;
       const busy = angle !== before || Math.abs(dh) + Math.abs(dz) > 0.001 || (lift !== null && narrow() && Math.abs(lift - footSize()) > 0.5);
       odd = !odd; if (!busy && !forced && (still.matches || odd)) return false; // breathing needs only half the frames
       const shown = Math.round((((angle - FRONT) % FULL + FULL) % FULL) * 180 / Math.PI) % 360;

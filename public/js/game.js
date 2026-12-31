@@ -38,25 +38,29 @@ function copies(geo, material, count) {
 const pose = new THREE.Object3D(), tint = new THREE.Color();
 
 // ---------------------------------------------------------------- player model: soft blocks in pencil, facing negative z
-const RIFLE = LOOK.figure.rifle, shapes = {}; // every body shares the same few shapes
+// Every joint is worked out in core/motion.blood. Here a body is one shape whose corners each follow a joint, so a person costs a single draw.
+const RIFLE = [...LOOK.figure.rifle, ...LOOK.figure.clip], LIMB = ["thigh", "shin", "foot", "upper", "lower"], JOINTS = ["torso", "head", ...LIMB, ...LIMB, "rifle", "clip"], WORN = [0, 5, 10]; // rivals wear their colour on the chest and sleeves
+const figure = (() => {
+  const parts = [], joint = []; JOINTS.forEach((name, j) => LOOK.figure[name].forEach(b => { const p = ink.soft(b); parts.push(p); joint.push(...Array(p.geo.attributes.position.count).fill(j)); }));
+  const g = WORLD.merge(parts); g.joint = joint; g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(joint.flatMap(j => [j, 0, 0, 0]), 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(joint.flatMap(() => [1, 0, 0, 0]), 4)); return g;
+})();
+const starShape = WORLD.merge([0, Math.PI / 2].map(a => ({ geo: new THREE.PlaneGeometry(0.42, 0.42).toNonIndexed().rotateY(a), color: 0 }))), starPaint = ink.star(), AT_MUZZLE = new THREE.Matrix4().makeTranslation(0, 0.02, -0.6);
 function person(colored) {
-  const shirt = colored ? paint.clone() : paint, body = new THREE.Group(); body.rotation.order = "YXZ"; if (colored) { shirt.onBeforeCompile = paint.onBeforeCompile; shirt.customProgramCacheKey = paint.customProgramCacheKey; }
-  const part = (parent, name, mat = paint) => {
-    const m = new THREE.Mesh(shapes[name] ??= blocks(LOOK.figure[name]), mat); m.castShadow = m.receiveShadow = true;
-    m.add(new THREE.Mesh(shapes[name], ink.outline)); parent.add(m); return m;
+  const body = new THREE.Group(), motion = CORE.body(); let shape = figure, skin = paint; Object.assign(motion, { grounded: 1, wasGrounded: 1, sinceShot: 9, lastShot: 9 });
+  if (colored) { shape = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(figure.attributes)) shape.setAttribute(n, n === "color" ? a.clone() : a); shape.setIndex(figure.index); skin = paint.clone(); skin.onBeforeCompile = paint.onBeforeCompile; skin.customProgramCacheKey = paint.customProgramCacheKey; }
+  const bones = new THREE.Skeleton(JOINTS.map(() => new THREE.Bone()), JOINTS.map(() => new THREE.Matrix4()));
+  bones.update = () => { bones.boneMatrices.set(motion.joints()); if (bones.boneTexture) bones.boneTexture.needsUpdate = true; };
+  for (const m of [new THREE.SkinnedMesh(shape, skin), new THREE.SkinnedMesh(shape, ink.outline)]) { m.bindMode = "detached"; m.bind(bones, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 2.2); m.castShadow = m.receiveShadow = m.material === skin; body.add(m); }
+  const muzzle = new THREE.Object3D(); muzzle.matrixAutoUpdate = false; body.add(muzzle);
+  const flash = new THREE.Mesh(starShape, starPaint); flash.visible = false; muzzle.add(flash);
+  const color = new THREE.Color(), dye = hex => { color.setHex(hex); const c = shape.attributes.color; figure.joint.forEach((j, i) => { if (WORN.includes(j)) c.setXYZ(i, color.r, color.g, color.b); }); c.needsUpdate = true; };
+  const step = (dt, x, y, z) => { // one frame: Blood moves the joints, this puts the body in its place
+    motion.step(dt); body.position.set(x, y, z); body.rotation.y = motion.facing; muzzle.matrix.fromArray(motion.joints(), 12 * 16).multiply(AT_MUZZLE); muzzle.matrixWorldNeedsUpdate = true;
+    const lit = motion.sinceShot < 0.045; if (lit && !flash.visible) { flash.rotation.z = Math.random() * 6; flash.scale.setScalar(0.8 + Math.random() * 0.5); } flash.visible = lit;
   };
-  const legs = [-0.13, 0.13].map(x => { const l = new THREE.Group(); l.position.set(x, 0.85, 0); body.add(l); part(l, "leg"); return l; });
-  const torso = new THREE.Group(); torso.position.y = 0.85; body.add(torso);
-  part(torso, "torso", shirt);
-  const head = part(torso, "head"); head.position.y = 0.77;
-  const arms = new THREE.Group(); arms.position.set(0, 0.52, 0); torso.add(arms); part(arms, "arms");
-  const gun = new THREE.Group(); gun.position.set(0.22, 0.04, -0.4); arms.add(gun); part(gun, "rifle");
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, -0.6); gun.add(muzzle);
-  const flash = new THREE.Mesh(shapes.flash ??= WORLD.merge([0, Math.PI / 2].map(a => ({ geo: new THREE.PlaneGeometry(0.42, 0.42).toNonIndexed().rotateY(a), color: 0 }))), shapes.star ??= ink.star());
-  flash.visible = false; muzzle.add(flash);
-  return { body, legs, torso, head, arms, gun, muzzle, flash, shirt };
+  return { body, motion, muzzle, flash, step, dye, shirt: { color, emissive: skin.emissive } };
 }
-const { body, legs, torso, head, arms, gun, muzzle, flash } = person(false); scene.add(body);
+const me = person(false), { body, muzzle, flash } = me; scene.add(body);
 const others = OTHERS({ scene, person, walk: walkOther, ink });
 
 // ---------------------------------------------------------------- targets
@@ -65,12 +69,12 @@ targetLine.instanceMatrix = targetMesh.instanceMatrix; // the outline moves with
 targetMesh.castShadow = targetMesh.receiveShadow = true;
 const targets = CORE.targets.map((t, i) => {
   targetMesh.setColorAt(i, tint.setRGB(1, 1, 1));
-  return { ...t, i, homeX: t.x, health: T.target.health, dead: 0, flash: 0, lit: false, tilt: 0, flinch: 0, phase: i, k: 1 };
+  return { ...t, i, move: Object.assign(CORE.dummy(), { homeX: t.x, x: t.x, y: t.y, z: t.z, patrol: t.patrol, phase: i, grow: 1 }), health: T.target.health, dead: 0, flash: 0, lit: false, k: 1 };
 });
 
 // ---------------------------------------------------------------- state
 // The player, view and rifle live in the Blood core's memory; these read and write it in place.
-const player = Object.assign(CORE.player, { pos: CORE.link(V(), { x: "px", y: "py", z: "pz" }), vel: CORE.link(V(), { x: "vx", y: "vy", z: "vz" }), height: T.player.standHeight, grounded: true, stride: 0, facing: 0 });
+const player = Object.assign(CORE.player, { pos: CORE.link(V(), { x: "px", y: "py", z: "pz" }), vel: CORE.link(V(), { x: "vx", y: "vy", z: "vz" }), height: T.player.standHeight, grounded: true });
 const look = Object.assign(CORE.look, { pitch: -0.05, side: 1, dist: T.camera.distance, shoulder: T.camera.shoulder, reach: T.camera.shoulder, fov: T.camera.fov, pivotY: T.camera.standPivot, speed: 1 });
 const rifle = Object.assign(CORE.rifle, { ammo: T.rifle.magazine, sinceShot: 9 });
 const score = CORE.score;
@@ -83,7 +87,7 @@ const foes = () => versus() ? others.list : targets;
 
 function respawn(s = versus() ? openSpawn() : SPAWNS[0]) {
   player.pos.set(s.x, s.y, s.z); player.vel.set(0, 0, 0);
-  player.grounded = true; player.stepLag = 0; player.facing = look.yaw = s.yaw; look.pitch = -0.05; look.settle = look.settleYaw = look.kick = look.kickYaw = look.turn = look.tilt = 0; look.x = s.x; look.z = s.z;
+  player.grounded = true; player.stepLag = 0; me.motion.facing = look.yaw = s.yaw; me.motion.gait = me.motion.pace = 0; look.pitch = -0.05; look.settle = look.settleYaw = look.kick = look.kickYaw = look.turn = look.tilt = 0; look.x = s.x; look.z = s.z;
 }
 
 // ---------------------------------------------------------------- movement and camera
@@ -123,7 +127,7 @@ function showShot({ hit, end }) {
     if (hit.target) damage(hit.target, hit.head); else leaveMark(hit);
     burst(hit.point, hit.normal, hit.target ? (hit.head ? RED : LOOK.accent) : LOOK.ink);
   }
-  body.rotation.y = player.facing = look.yaw; body.updateMatrixWorld(true);
+  body.rotation.y = me.motion.facing = look.yaw; body.updateMatrixWorld(true); casing();
   drawTracer(muzzle.getWorldPosition(tip), end);
   sound.shot(rifle.ammo);
   if (versus()) { SHOT.setFloat32(1, end.x); SHOT.setFloat32(5, end.y); SHOT.setFloat32(9, end.z); SHOT.setUint8(13, hit ? 1 : 0); NET.direct(SHOT.buffer); }
@@ -135,7 +139,7 @@ function damage(t, isHead) {
     t.flash = 0.08; marker.life = 0.16; marker.kind = isHead ? "head" : "body"; sound.hit(isHead, false);
     NET.tell(t.peer, { k: "hit", h: isHead ? 1 : 0, r: online.round }); return;
   }
-  t.flash = 0.08; t.flinch = isHead ? 0.22 : 0.12; t.health = CORE.practiceHit(t.health, isHead);
+  t.flash = 0.08; t.move.struck = isHead ? 2 : 1; t.health = CORE.practiceHit(t.health, isHead);
   const down = t.health <= 0;
   if (down) { t.dead = T.target.respawnTime; }
   marker.life = down ? 0.35 : 0.16; marker.kind = down ? "down" : isHead ? "head" : "body";
@@ -181,12 +185,18 @@ function burst(point, normal, color) {
   }
   sparkMesh.instanceColor.needsUpdate = true; sparkMesh.visible = true;
 }
+// the empty case hops out of the rifle to the right
+const out = V();
+function casing() {
+  const i = nextSpark++ % SPARKS, s = sparks[i], j = () => Math.random() - 0.5; out.setFromMatrixColumn(body.matrixWorld, 0); muzzle.localToWorld(s.pos.set(0.04, 0.06, 0.6));
+  s.vel.copy(out).multiplyScalar(1.8 + j()); s.vel.y += 2.2 + j(); s.vel.z += j(); s.life = 0.42; sparkMesh.setColorAt(i, tint.setHex(LOOK.accent)); sparkMesh.instanceColor.needsUpdate = true; sparkMesh.visible = true;
+}
 function updateSparks(dt) {
   if (!sparkMesh.visible) return;
   let alive = false;
   sparks.forEach((s, i) => {
     if (s.life > 0) { s.life -= dt; s.vel.y -= 12 * dt; s.pos.addScaledVector(s.vel, dt); alive = true; }
-    pose.position.copy(s.pos); pose.rotation.set(i * 1.7, 0, i * 2.3); pose.scale.setScalar(Math.max(0, s.life) * 3.5); // short pencil flecks pose.updateMatrix(); sparkMesh.setMatrixAt(i, pose.matrix);
+    pose.position.copy(s.pos); pose.rotation.set(i * 1.7 + s.life * 14, 0, i * 2.3 + s.life * 9); pose.scale.setScalar(Math.min(1, Math.max(0, s.life) * 3.5)); // short pencil flecks pose.updateMatrix(); sparkMesh.setMatrixAt(i, pose.matrix);
   });
   sparkMesh.instanceMatrix.needsUpdate = true; sparkMesh.visible = alive;
 }
@@ -194,16 +204,13 @@ function updateSparks(dt) {
 function updateTargets(dt) {
   if (targetMesh.visible === versus()) targetMesh.visible = targetLine.visible = !versus();
   if (versus()) return;
-  pose.scale.setScalar(1);
   for (const t of targets) {
     if (t.dead) {
-      t.dead -= dt; t.tilt += (-Math.PI / 2 - t.tilt) * ease(12, dt);
+      t.dead -= dt;
       // hold a respawn while the player stands on the spot
-      const clear = Math.hypot(player.pos.x - t.x, player.pos.z - t.z) > 1;
-      if (t.dead <= 0) { if (clear) { t.dead = 0; t.health = T.target.health; t.tilt = t.flinch = 0; } else t.dead = 0.1; }
-    } else if (t.patrol) { t.phase += dt * 1.8 / t.patrol; t.x = t.homeX + Math.sin(t.phase) * t.patrol; }
-    t.flinch *= 1 - ease(14, dt); // a hit rocks the target back; its hit boxes stay upright
-    pose.position.set(t.x, t.y, t.z); pose.rotation.set(t.tilt - (t.dead ? 0 : t.flinch), 0, 0); pose.updateMatrix(); targetMesh.setMatrixAt(t.i, pose.matrix);
+      if (t.dead <= 0) { if (Math.hypot(player.pos.x - t.x, player.pos.z - t.z) > 1) { t.dead = 0; t.health = T.target.health; } else t.dead = 0.1; }
+    }
+    t.move.dead = t.dead ? 1 : 0; t.move.step(dt); t.x = t.move.x; targetMesh.instanceMatrix.array.set(t.move.joints(), t.i * 16); // it rocks, hops and topples; its hit boxes stay upright
     t.flash = Math.max(0, t.flash - dt);
     const lit = t.flash > 0;
     if (lit !== t.lit) { t.lit = lit; targetMesh.setColorAt(t.i, lit ? tint.setRGB(1.8, 3, 5) : tint.setRGB(1, 1, 1)); targetMesh.instanceColor.needsUpdate = true; }
@@ -211,45 +218,19 @@ function updateTargets(dt) {
   targetMesh.instanceMatrix.needsUpdate = true;
 }
 
-// ---------------------------------------------------------------- body animation
+// ---------------------------------------------------------------- body animation: core/motion.blood is told what a body does, and moves it
 function animate(dt) {
-  const p = player, speed = Math.hypot(p.vel.x, p.vel.z), ready = input.aim || input.fire || rifle.sinceShot < 0.8;
-  const want = ready || speed < 0.3 ? (ready ? look.yaw : p.facing) : Math.atan2(-p.vel.x, -p.vel.z);
-  const lie = online.dead > 0 ? -Math.PI / 2 : 0; body.rotation.x += (lie - body.rotation.x) * ease(12, dt);
-  let turn = (want - p.facing) % (Math.PI * 2);
-  if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2;
-  p.facing += turn * ease(ready ? 25 : 12, dt);
-  body.position.set(p.pos.x, p.pos.y + p.stepLag, p.pos.z); body.rotation.y = p.facing;
-
-  const squat = (T.camera.standPivot - look.pivotY) / (T.camera.standPivot - T.camera.crouchPivot);
-  const hip = 0.85 - 0.45 * squat;
-  p.stride += speed * dt * 2.1;
-  const swing = p.grounded ? Math.sin(p.stride) * Math.min(0.75, speed * 0.13) : 0.35;
-  const along = Math.cos(Math.atan2(-p.vel.x, -p.vel.z) - p.facing) < -0.3 ? -1 : 1;
-  legs.forEach((l, i) => { l.position.y = hip; l.scale.y = hip / 0.85; l.rotation.x = swing * (i ? -1 : 1) * along; });
-  torso.position.y = hip + (p.grounded ? Math.abs(Math.cos(p.stride)) * Math.min(0.04, speed * 0.008) : 0);
-  torso.rotation.x = -(p.sprinting ? 0.22 : squat * 0.2);
-  const rl = rifle.reload > 0 ? Math.sin(Math.PI * (1 - rifle.reload / T.rifle.reloadTime)) : 0;
-  const armsTo = ready ? look.pitch - torso.rotation.x : -0.35;
-  arms.rotation.x += (armsTo - rl * 0.6 - arms.rotation.x) * ease(20, dt);
-  gun.rotation.z = rl * 0.7; gun.position.z = -0.4 + Math.max(0, 0.06 - rifle.sinceShot) * 0.9;
-  head.rotation.x = ready ? clamp(look.pitch, -0.6, 0.6) : 0;
-  flash.visible = rifle.sinceShot < 0.04; flash.rotation.z = p.stride + rifle.ammo;
+  const p = player, m = me.motion; m.vx = p.vel.x; m.vy = p.vel.y; m.vz = p.vel.z; m.yaw = look.yaw; m.pitch = look.pitch; m.grounded = p.grounded ? 1 : 0;
+  m.squat = (T.camera.standPivot - look.pivotY) / (T.camera.standPivot - T.camera.crouchPivot); m.sprinting = p.sprinting ? 1 : 0;
+  m.aiming = input.aim ? 1 : 0; m.firing = input.fire ? 1 : 0; m.sinceShot = rifle.sinceShot; m.reloading = rifle.reload > 0 ? 1 : 0; m.dead = online.dead > 0 ? 1 : 0; m.hurt = sting > 0 ? 1 : 0; sting -= dt;
+  me.step(dt, p.pos.x, p.pos.y + p.stepLag, p.pos.z);
 }
-
-// The same walk for the other players, driven by what they report.
+let sting = 0;
+// The same for the other players, from what they report.
 function walkOther(o, dt) {
-  const { body, legs, torso, arms, head, gun, flash, shirt } = o.p, speed = Math.hypot(o.vx, o.vz);
-  o.facing += Math.atan2(Math.sin(o.yaw - o.facing), Math.cos(o.yaw - o.facing)) * ease(20, dt);
-  body.position.set(o.x, o.y, o.z); body.rotation.y = o.facing; body.rotation.x += ((o.fallen ? -Math.PI / 2 : 0) - body.rotation.x) * ease(12, dt);
-  const squat = clamp((1 - o.k) / (1 - T.player.crouchHeight / T.player.standHeight), 0, 1), hip = 0.85 - 0.45 * squat;
-  o.stride += speed * dt * 2.1;
-  const swing = o.grounded ? Math.sin(o.stride) * Math.min(0.75, speed * 0.13) : 0.35, along = Math.cos(Math.atan2(-o.vx, -o.vz) - o.facing) < -0.3 ? -1 : 1;
-  legs.forEach((l, i) => { l.position.y = hip; l.scale.y = hip / 0.85; l.rotation.x = swing * (i ? -1 : 1) * along; });
-  torso.position.y = hip + (o.grounded ? Math.abs(Math.cos(o.stride)) * Math.min(0.04, speed * 0.008) : 0); torso.rotation.x = -squat * 0.2;
-  arms.rotation.x = o.pitch - torso.rotation.x; head.rotation.x = clamp(o.pitch, -0.6, 0.6);
-  gun.position.z = -0.4 + Math.max(0, 0.06 - o.sinceShot) * 0.9; flash.visible = o.sinceShot < 0.04;
-  shirt.emissive.setHex(o.flash > 0 ? 0x884422 : 0);
+  const m = o.p.motion; m.vx = o.vx; m.vy = o.vy; m.vz = o.vz; m.yaw = o.yaw; m.pitch = o.pitch; m.grounded = o.grounded ? 1 : 0; m.squat = clamp((1 - o.k) / (1 - T.player.crouchHeight / T.player.standHeight), 0, 1);
+  m.sprinting = o.sprinting ? 1 : 0; m.aiming = o.aiming ? 1 : 0; m.sinceShot = o.sinceShot; m.reloading = o.reloading ? 1 : 0; m.dead = o.fallen ? 1 : 0; m.hurt = o.flash > 0 ? 1 : 0;
+  o.p.step(dt, o.x, o.y, o.z); o.p.shirt.emissive.setHex(o.flash > 0 ? 0x884422 : 0);
 }
 
 // ---------------------------------------------------------------- sound, synthesised so there are no files
@@ -422,11 +403,11 @@ function openSpawn() { // the spot furthest from everybody else
   }
   return best;
 }
-const sendState = () => { if (online.on) NET.state(others.pack({ away: !playing, dead: online.dead > 0, crouched: player.crouched, aiming: input.aim, grounded: player.grounded, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: look.yaw, pitch: look.pitch, health: online.health, downs: online.downs, deaths: online.deaths, round: online.round })); };
+const sendState = () => { if (online.on) NET.state(others.pack({ away: !playing, dead: online.dead > 0, crouched: player.crouched, aiming: input.aim, grounded: player.grounded, reloading: rifle.reload > 0, sprinting: player.sprinting, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: look.yaw, pitch: look.pitch, health: online.health, downs: online.downs, deaths: online.deaths, round: online.round })); };
 const nameOf = id => id === NET.me ? "You" : others.find(id)?.peer.name ?? "Someone";
 function hurt(from, isHead) {
   const o = others.find(from), now = playing && o ? CORE.match.hurt(o.slot, isHead) : 0; if (!now) return;
-  sound.hurt(); if (now < 2) return;
+  sound.hurt(); sting = 0.1; if (now < 2) return;
   player.jumpWait = 0; sound.fall(); say(`${nameOf(from)} put you down`, 2.8);
   NET.tellAll({ k: "down", by: from, h: isHead ? 1 : 0 }); sendState();
 }
@@ -444,7 +425,7 @@ function onEvent(peer, e) {
   board(true);
 }
 function finish(text) { say(text + `. Next one starts in ${T.versus.restTime} seconds.`, 4.8); }
-function freshStart() { rifle.ammo = T.rifle.magazine; rifle.reload = 0; body.rotation.x = 0; if (playing) respawn(); board(true); }
+function freshStart() { rifle.ammo = T.rifle.magazine; rifle.reload = 0; if (playing) respawn(); board(true); }
 function onState(peer, v) {
   others.state(peer, v); const o = others.find(peer.id); if (o && CORE.match.follow(o.round)) freshStart();
 }
@@ -491,7 +472,7 @@ async function goOnline(arena = 1) {
   const left = p => {
     others.remove(p); if (!online.on) return;
     if (playing) say(others.list.length ? p.name + " left" : p.name + " left. Practise until someone joins.", 3);
-    if (!others.list.length) { CORE.match.enter(0); body.rotation.x = 0; showOnline(); if (!playing) redraw = true; } board();
+    if (!others.list.length) { CORE.match.enter(0); showOnline(); if (!playing) redraw = true; } board();
   };
   const tick = () => { board(); if (!playing) { sendState(); if (performance.now() - online.paused > T.versus.idleLimit * 1000) offline("You were away for a while, so your place went to someone else. Press Play to join again."); } };
   const full = () => { online.on = false; if (arena < ARENAS) goOnline(arena + 1); else offline("Every arena is full. Practise for now."); };
@@ -499,7 +480,7 @@ async function goOnline(arena = 1) {
   catch (e) { offline("Could not reach other players. Practise for now."); }
 }
 function offline(why = "") {
-  online.on = false; NET.leave(); online.dead = 0; body.rotation.x = 0; showOnline(); redraw = true;
+  online.on = false; NET.leave(); online.dead = 0; showOnline(); redraw = true;
   if (!playing) $("note").textContent = why; else if (!online.told) say(why, 5);
   online.told = playing; clearTimeout(online.retry); online.retry = setTimeout(() => { if (playing) goOnline(); }, 15000); // keep trying, without repeating the message
 }
@@ -551,7 +532,7 @@ function warmUp() {
   hidden.forEach(o => o.visible = true); renderer.render(scene, camera); hidden.forEach(o => o.visible = false); marks.count = 0;
 }
 const r0 = T.rifle;
-const home = HOME({ sun, scene, camera, renderer, ink, paint, body, legs, torso, arms, gun, head, flash, items: [
+const home = HOME({ sun, scene, camera, renderer, ink, paint, me, items: [
   { name: "Rifle", parts: RIFLE, state: () => `${rifle.ammo} of ${r0.magazine} rounds`, about: `${r0.bodyDamage} damage, ${r0.headDamage} to the head. ${r0.shotsPerSecond} shots a second. Reloads in ${r0.reloadTime} seconds.`, turn: -1.95, height: 1.1, zoom: 0.78 },
 ] });
 if (NET.available() && NET.relay.on) NET.findRelay(); // ask early, so Play does not wait for it

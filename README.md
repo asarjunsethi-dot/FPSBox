@@ -6,10 +6,11 @@ A third person shooter drawn entirely in pencil, played in the browser. Press Pl
 
 ![Home screen](docs/screenshots/home.png)
 ![Online play](docs/screenshots/online-play.png)
+![Running, jumping, crouched walk, reloading, falling](docs/screenshots/moves.png)
 
 ## Built in Blood
 
-The rules of the game are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly: the arena, collisions, movement, camera, aiming, recoil, health, scoring, rounds and every feel number. So is the look: body shapes, the rifle, the targets, the colours and what each piece of the arena is made of. They live in `core/`.
+The rules of the game are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly: the arena, collisions, movement, camera, aiming, recoil, health, scoring, rounds and every feel number. So is the look: body shapes, the rifle, the targets, the colours and what each piece of the arena is made of. And so is every movement of every body, joint by joint. They live in `core/`.
 
 JavaScript does what only the browser can: drawing with three.js, sound, keys and mouse, the page, and the online connection.
 
@@ -19,8 +20,8 @@ The compiled file, `public/core.wasm`, is kept here, so playing or deploying nee
 
 1. **Play** puts you in the first arena with a free place. Nobody needs a link or an account.
 2. Supabase introduces the players to each other.
-3. The browsers then talk directly, 30 times a second. This is the shortest path, and it uses almost none of the Supabase allowance.
-4. If a direct line cannot be made, messages go through Supabase instead, less often.
+3. The browsers then talk through Cloudflare's relay, 30 times a second. This uses almost none of the Supabase allowance.
+4. If the relay cannot be reached, messages go through Supabase instead, less often.
 
 Finished rounds are saved in Supabase. A daily job copies them to `logs/rounds.jsonl` here.
 
@@ -65,6 +66,7 @@ Real browsers play each other, once directly and once relayed. `node tests/relay
 | `core/game.blood` | Looking, moving, the camera, the rifle |
 | `core/match.blood` | Health, scoring, rounds |
 | `core/look.blood` | Shapes, colours and materials: change a character here |
+| `core/motion.blood` | How bodies move: walking, crouching, jumping, shooting, reloading, falling |
 | `core/tests.blood` | Checks on the rules |
 | `public/js/core.js` | The bridge between Blood and the browser |
 | `public/js/ink.js` | The pencil: paper, hatching, outlines, doodled horizon |

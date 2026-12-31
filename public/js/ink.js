@@ -62,9 +62,15 @@ const INK = (() => {
 
   // ---- the outline of a rounded shape: the shape again, a little larger, seen from behind
   const outline = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: shared, vertexShader: `
+    #include <common>
+    #include <skinning_pars_vertex>
     uniform vec2 res; uniform float thick; varying float vFar;
     void main() {
-      vec4 p = vec4(position, 1.0); vec3 n = normal;
+      vec3 transformed = position, objectNormal = normal;
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <skinning_vertex>
+      vec4 p = vec4(transformed, 1.0); vec3 n = objectNormal;
       #ifdef USE_INSTANCING
         p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
       #endif
@@ -163,5 +169,5 @@ const INK = (() => {
     const root = document.documentElement.style; root.setProperty("--crayon", fill(LOOK.accent, 0.42, 0.5)); root.setProperty("--red", fill(0xd23c28, 0, 0.9)); root.setProperty("--shade", fill(LOOK.ink, 0, 0.2));
   }
   const resize = (w, h, scale) => { shared.res.value.set(w, h); shared.thick.value = scale; };
-  return { css, shared, paint, outline, lines, blocks, star, scribble, horizon, page, resize };
+  return { css, shared, soft, paint, outline, lines, blocks, star, scribble, horizon, page, resize };
 });

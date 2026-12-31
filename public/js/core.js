@@ -1,8 +1,8 @@
 // The bridge to the rules, which are written in Blood (see core/) and arrive as core.wasm.
 let TUNING, LOOK; // how the game feels and how it looks, filled in from core/tuning.blood and core/look.blood
 const CORE = (() => {
-  let e, S, M, F, state, score, trust, foes, solids, count, at, marks; const FOES = 32, SOLID = 9, FOE = 5;
-  const views = () => { if (S?.buffer !== e.memory.buffer) { S = new Float64Array(e.memory.buffer, state, 128); M = new Float64Array(e.memory.buffer, score, 64); F = new Float64Array(e.memory.buffer, foes, FOES * FOE); } };
+  let e, S, M, F, W, H, bodyAt, dummyAt, state, score, trust, foes, solids, count, at, marks; const FOES = 32, SOLID = 9, FOE = 5;
+  const views = () => { if (S?.buffer !== e.memory.buffer) { S = new Float64Array(e.memory.buffer, state, 128); M = new Float64Array(e.memory.buffer, score, 64); F = new Float64Array(e.memory.buffer, foes, FOES * FOE); W = new Float64Array(e.memory.buffer); H = new Float32Array(e.memory.buffer); } };
   const room = n => { const p = e.blood_alloc(n, 16) >>> 0; if (!p) throw new Error("not enough memory"); return p; };
   const camel = v => Array.isArray(v) ? v.map(camel) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(/_(.)/g, (_, c) => c.toUpperCase()), camel(x)])) : v;
 
@@ -14,9 +14,16 @@ const CORE = (() => {
     }
     return object;
   }
+  // Something that moves: named fields in the core's memory, and the joints that core/motion.blood works out from them.
+  function mover(names, run, joints) {
+    const size = Object.keys(names).length, p = room(size * 8), out = room(joints * 64), o = {}; views();
+    for (const [name, i] of Object.entries(names)) Object.defineProperty(o, Object.keys(camel({ [name]: 0 }))[0], { enumerable: true, get: () => W[p / 8 + i], set: v => { W[p / 8 + i] = v; } });
+    o.clear = () => W.fill(0, p / 8, p / 8 + size); o.step = dt => { run()(p, dt, out, joints * 16); views(); }; o.joints = () => H.subarray(out / 4, out / 4 + joints * 16); o.clear(); return o;
+  }
   const bring = list => { let n = 0; for (const t of list.slice(0, FOES)) { F[n++] = t.x; F[n++] = t.y; F[n++] = t.z; F[n++] = t.dead ? 1 : 0; F[n++] = t.k; } return n / FOE; };
 
   const core = {
+    body: () => mover(bodyAt, () => e.core_body, 14), dummy: () => mover(dummyAt, () => e.core_dummy, 1),
     link, get: name => S[at[name]], set: o => { for (const k in o) S[at[k]] = o[k]; },
     async start() {
       const file = await fetch("core.wasm"); if (!file.ok) throw new Error("core.wasm did not arrive");
@@ -25,9 +32,9 @@ const CORE = (() => {
       new Float64Array(e.memory.buffer, solids, count * SOLID).fill(0); e.core_build(solids, count);
       // number every field, ask for the facts, and each name comes back with its place
       new Float64Array(e.memory.buffer, state, 128).forEach((_, i, a) => a[i] = i); new Float64Array(e.memory.buffer, score, 64).forEach((_, i, a) => a[i] = i);
-      const text = room(32768), n = e.core_facts(state, score, text, 32768); if (!n) throw new Error("the core gave no facts");
+      const sample = room(1024), text = room(32768), number = (p, n) => new Float64Array(e.memory.buffer, p, n).forEach((_, i, a) => a[i] = i); number(sample, 128); const n = e.core_facts(state, score, sample, sample, text, 32768); if (!n) throw new Error("the core gave no facts");
       const facts = JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer, text, n))); e.blood_free(text, 32768);
-      at = facts.state; marks = facts.score; TUNING = camel(facts.tuning); core.targets = facts.targets; LOOK = facts.look; views(); S.fill(0); M.fill(0); new Float64Array(e.memory.buffer, trust, 5).fill(0);
+      e.blood_free(sample, 1024); at = facts.state; marks = facts.score; bodyAt = facts.body; dummyAt = facts.dummy; TUNING = camel(facts.tuning); core.targets = facts.targets; LOOK = facts.look; views(); S.fill(0); M.fill(0); new Float64Array(e.memory.buffer, trust, 5).fill(0);
       core.player = link({}, { grounded: "grounded", height: "height", crouched: "crouched", coyote: "coyote", jumpWait: "jump_wait", sprinting: "sprinting", stepLag: "step_lag" }, ["grounded", "crouched", "sprinting"]);
       core.look = link({}, { yaw: "yaw", pitch: "pitch", side: "side", aim: "aim", dist: "dist", shoulder: "shoulder", fov: "fov", pivotY: "pivot_y", settle: "settle", settleYaw: "settle_yaw", kick: "kick", kickYaw: "kick_yaw", smooth: "smooth", turn: "turn", tilt: "tilt", x: "follow_x", z: "follow_z", reach: "reach" });
       core.rifle = link({}, { ammo: "ammo", cooldown: "cooldown", reload: "reload", bloom: "bloom", sinceShot: "since_shot", burst: "burst", click: "click" });

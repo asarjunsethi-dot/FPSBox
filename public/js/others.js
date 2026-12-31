@@ -12,9 +12,9 @@ const OTHERS = ({ scene, person, walk, ink }) => {
   }
   function add(peer) {
     const used = new Set(list.map(o => o.slot)), slot = [0, 1, 2, 3, 4].find(i => !used.has(i)) ?? 0;
-    const p = spare.pop() ?? person(true); p.shirt.color.setHex(COLORS[slot]); p.body.visible = false; scene.add(p.body);
-    list.push({ id: peer.id, peer, slot, p, tag: null, tagName: "", samples: [], offset: null, jitter: 0, gap: 40, delay: 90, lastTime: 0, lastSeen: -1e9, x: 0, y: -50, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, k: 1,
-      health: 100, downs: 0, deaths: 0, round: 0, away: true, dead: 1, fallen: false, crouched: false, aiming: false, grounded: true, sinceShot: 9, stride: 0, facing: 0, flash: 0, hits: [] });
+    const p = spare.pop() ?? person(true); p.dye(COLORS[slot]); p.body.visible = false; scene.add(p.body);
+    list.push({ id: peer.id, peer, slot, p, tag: null, tagName: "", samples: [], offset: null, jitter: 0, gap: 40, delay: 90, lastTime: 0, lastSeen: -1e9, x: 0, y: -50, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, k: 1,
+      health: 100, downs: 0, deaths: 0, round: 0, away: true, dead: 1, fallen: false, crouched: false, aiming: false, grounded: true, reloading: false, sprinting: false, sinceShot: 9, flash: 0, hits: [] });
   }
   function remove(peer) {
     const i = list.findIndex(o => o.id === peer.id); if (i < 0) return; const [o] = list.splice(i, 1);
@@ -26,7 +26,7 @@ const OTHERS = ({ scene, person, walk, ink }) => {
   // ---- 28 bytes say where a player is
   const out = new DataView(new ArrayBuffer(28));
   function pack(s) {
-    out.setUint8(0, 1); out.setUint8(1, (s.away && 1) | (s.dead && 2) | (s.crouched && 4) | (s.aiming && 8) | (s.grounded && 16));
+    out.setUint8(0, 1); out.setUint8(1, (s.away && 1) | (s.dead && 2) | (s.crouched && 4) | (s.aiming && 8) | (s.grounded && 16) | (s.reloading && 32) | (s.sprinting && 64));
     out.setFloat32(2, s.x); out.setFloat32(6, s.y); out.setFloat32(10, s.z);
     out.setInt16(14, wrap(s.yaw) * 10000); out.setInt16(16, s.pitch * 10000);
     out.setUint8(18, Math.ceil(s.health)); out.setUint8(19, s.downs); out.setUint8(20, s.deaths); out.setUint8(21, s.round);
@@ -45,7 +45,7 @@ const OTHERS = ({ scene, person, walk, ink }) => {
     if ((back && !away && !dead) || (last && Math.hypot(x - last.x, z - last.z) > 6)) o.samples.length = 0; // came back somewhere else: appear there, do not glide
     if (last && o.samples.length && !dead) o.gap += (Math.min(700, t - last.t) - o.gap) * 0.08;
     if (!(dead && o.fallen)) o.samples.push(s); if (o.samples.length > 30) o.samples.shift();
-    Object.assign(o, { away, fallen: dead, crouched: !!(f & 4), aiming: !!(f & 8), grounded: !!(f & 16), health: v.getUint8(18), downs: v.getUint8(19), deaths: v.getUint8(20), round: v.getUint8(21), lastSeen: now });
+    Object.assign(o, { away, fallen: dead, crouched: !!(f & 4), aiming: !!(f & 8), grounded: !!(f & 16), reloading: !!(f & 32), sprinting: !!(f & 64), health: v.getUint8(18), downs: v.getUint8(19), deaths: v.getUint8(20), round: v.getUint8(21), lastSeen: now });
   }
   function update(dt, camera) {
     const now = performance.now();
@@ -54,7 +54,7 @@ const OTHERS = ({ scene, person, walk, ink }) => {
       o.dead = shown && !o.fallen ? 0 : 1; o.p.body.visible = shown; if (!shown) continue; // dead means: shots pass through
       const want = Math.min(700, Math.max(45, o.gap * 1.4 + o.jitter * 2)); o.delay += (want - o.delay) * Math.min(1, dt * 2);
       const at = now - o.offset - o.delay, S = o.samples; let i = S.length - 1; while (i > 0 && S[i].t > at) i--;
-      const a = S[i], b = S[i + 1], ox = o.x, oz = o.z;
+      const a = S[i], b = S[i + 1], ox = o.x, oy = o.y, oz = o.z;
       if (b) {
         const q = Math.max(0, Math.min(1, (at - a.t) / (b.t - a.t)));
         o.x = a.x + (b.x - a.x) * q; o.y = a.y + (b.y - a.y) * q; o.z = a.z + (b.z - a.z) * q; o.yaw = a.yaw + wrap(b.yaw - a.yaw) * q; o.pitch = a.pitch + (b.pitch - a.pitch) * q;
@@ -63,7 +63,7 @@ const OTHERS = ({ scene, person, walk, ink }) => {
         const c = S[i - 1], ahead = Math.max(0, Math.min(120, at - a.t)), q = c && a.t - c.t < 400 ? ahead / (a.t - c.t) : 0;
         o.x = a.x + (c ? a.x - c.x : 0) * q; o.y = a.y; o.z = a.z + (c ? a.z - c.z : 0) * q; o.yaw = a.yaw; o.pitch = a.pitch;
       }
-      if (dt > 0) { const e = Math.min(1, dt * 14), far = Math.hypot(o.x - ox, o.z - oz) > 2; o.vx += ((far ? 0 : (o.x - ox) / dt) - o.vx) * e; o.vz += ((far ? 0 : (o.z - oz) / dt) - o.vz) * e; }
+      if (dt > 0) { const e = Math.min(1, dt * 14), far = Math.hypot(o.x - ox, o.z - oz) > 2; o.vx += ((far ? 0 : (o.x - ox) / dt) - o.vx) * e; o.vz += ((far ? 0 : (o.z - oz) / dt) - o.vz) * e; o.vy += ((far || o.grounded ? 0 : (o.y - oy) / dt) - o.vy) * e; }
       o.k += ((o.crouched ? 1.15 / 1.8 : 1) - o.k) * Math.min(1, dt * 14); o.sinceShot += dt; o.flash = Math.max(0, o.flash - dt);
       walk(o, dt);
       const name = o.peer.name; if (o.tagName !== name || !o.tag) { dropTag(o); o.tag = tag(o.tagName = name); o.p.body.add(o.tag); }

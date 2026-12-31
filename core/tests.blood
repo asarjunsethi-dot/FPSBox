@@ -101,3 +101,84 @@ test "shots hit a target in the open, and cover stops them" {
     trace(solids, [], mut low, Vec3 { x: 0.0, y: 0.0, z: -1.0 })
     assert low.obstructed == 1.0
 }
+
+fn still_body() -> Body {
+    Body {
+        vx: 0.0, vy: 0.0, vz: 0.0, yaw: 0.0, pitch: 0.0, grounded: 1.0, squat: 0.0, sprinting: 0.0, aiming: 0.0, firing: 0.0, since_shot: 9.0, reloading: 0.0, dead: 0.0, hurt: 0.0, posing: 0.0,
+        facing: 0.0, turning: 0.0, stride: 0.0, gait: 0.0, pace: 0.0, go_x: 0.0, go_z: 0.0, slow_x: 0.0, slow_z: 0.0, air: 0.0, was_grounded: 1.0, last_vy: 0.0, sink: 0.0, sink_v: 0.0,
+        lean_x: 0.0, lean_xv: 0.0, lean_z: 0.0, lean_zv: 0.0, kick: 0.0, kick_v: 0.0, kick_side: 0.0, last_shot: 9.0, flinch: 0.0, flinch_v: 0.0, was_hurt: 0.0,
+        ready_k: 0.0, aim_k: 0.0, run_k: 0.0, reload_t: 0.0, fall: 0.0, fall_v: 0.0, look_x: 0.0, time: 0.0, idle: 0.0,
+    }
+}
+
+test "planted feet do not slide, at any speed or direction" {
+    let out = Vec.filled<f32>(JOINTS * 16, 0.0f32)
+    let ways: [[f64; 4]; 6] = [[0.0, -4.6, 0.0, 0.0], [0.0, -7.4, 0.0, 1.0], [0.0, 2.8, 0.0, 0.0], [2.8, 0.0, 0.0, 0.0], [0.0, -2.3, 1.0, 0.0], [-3.2, -3.2, 0.0, 0.0]]
+    for n in 0..ways.len() {
+        let w = ways[n]
+        let b = still_body()
+        b.vx = w[0]
+        b.vz = w[1]
+        b.squat = w[2]
+        b.sprinting = w[3]
+        b.aiming = if w[3] == 1.0 { 0.0 } else { 1.0 }
+        for _i in 0..90u64 { core_body(mut b, TICK, mut out) }
+        let worst: f64 = 0.0
+        let planted: u64 = 0
+        for _i in 0..120u64 {
+            for foot in 0..2u64 {
+                let side = foot.to_f64() * 2.0 - 1.0
+                let before = foot_of(b, side)
+                let next = b
+                core_body(mut next, TICK, mut out)
+                let after = foot_of(next, side)
+                if before.at.y < 0.001 && after.at.y < 0.001 {
+                    planted += 1
+                    worst = std.f64.max(worst, std.f64.hypot(after.at.x - before.at.x + b.vx * TICK, after.at.z - before.at.z + b.vz * TICK))
+                }
+            }
+            core_body(mut b, TICK, mut out)
+        }
+        assert planted > 20
+        assert worst < 0.004
+    }
+}
+
+test "in every pose the joints stay whole numbers, above the ground, and near the hit zones" {
+    let out = Vec.filled<f32>(JOINTS * 16, 0.0f32)
+    let b = still_body()
+    for i in 0..1200u64 {
+        let k = i / 100
+        b.vz = if k == 1 || k == 8 { -7.4 } else if k == 2 { -4.6 } else { 0.0 }
+        b.sprinting = if k == 1 { 1.0 } else { 0.0 }
+        b.squat = if k == 3 { 1.0 } else { 0.0 }
+        b.grounded = if k == 4 { 0.0 } else { 1.0 }
+        b.vy = if k == 4 { 7.2 - (i % 100).to_f64() * 0.144 } else { 0.0 }
+        b.aiming = if k == 5 || k == 6 { 1.0 } else { 0.0 }
+        b.since_shot = if k == 6 { (i % 6).to_f64() * TICK } else { 9.0 }
+        b.reloading = if k == 7 { 1.0 } else { 0.0 }
+        b.dead = if k == 9 { 1.0 } else { 0.0 }
+        core_body(mut b, TICK, mut out)
+        for n in 0..out.len() { assert out[n].is_finite() }
+        for n in 0..12u64 { assert out[n * 16 + 13] > -0.05f32 && out[n * 16 + 13] < 1.9f32 }
+        // once settled, the head sits in its hit zone, standing and low
+        if i % 100 > 70 && (k == 0 || k == 3 || k == 5) {
+            let scale = if k == 3 { PlayerTuning {}.crouch_height / PlayerTuning {}.stand_height } else { 1.0 }
+            let middle = (out[16 + 13] + out[16 + 5] * 0.15f32).to_f64()
+            let across = (out[16 + 14] + out[16 + 6] * 0.15f32).to_f64()
+            assert middle > HITBOXES[0][1] * scale && middle < HITBOXES[0][2] * scale
+            assert size(across) < 0.12
+        }
+    }
+}
+
+test "a dummy that falls gets up again" {
+    let out = Vec.filled<f32>(16, 0.0f32)
+    let d = Dummy { home_x: 0.0, patrol: 2.0, dead: 0.0, struck: 0.0, x: 0.0, y: 0.0, z: 0.0, phase: 0.0, rock: 0.0, rock_v: 0.0, twist: 0.0, twist_v: 0.0, fall: 0.0, fall_v: 0.0, grow: 1.0, grow_v: 0.0 }
+    d.dead = 1.0
+    for _i in 0..180u64 { core_dummy(mut d, TICK, mut out) }
+    assert d.fall > 1.4
+    d.dead = 0.0
+    for _i in 0..120u64 { core_dummy(mut d, TICK, mut out) }
+    assert d.fall == 0.0 && size(d.grow - 1.0) < 0.02 && size(d.x) <= 2.0
+}

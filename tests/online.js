@@ -36,6 +36,12 @@ const check = (name, ok, info = "") => { if (!ok) bad++; console.log(ok ? "pass"
   check("glides without jumps", top < 16 && backwards === 0, `top speed drawn ${top.toFixed(1)} m/s, real 4.6; steps back ${backwards}`);
   const [real, seen] = [await b.evaluate(() => game.player.pos.z), await a.evaluate(() => game.others.list[0].z)]; check("ends in the same place", Math.abs(real - seen) < 0.05, `${real.toFixed(2)} and ${seen.toFixed(2)}`);
 
+  // how a rival moves is seen too: changing the magazine, and crouching with bent knees
+  const joint = (n, k) => a.evaluate(([n, k]) => game.others.list[0].p.motion.joints()[n * 16 + k], [n, k]), tall = await joint(1, 13);
+  await b.evaluate(() => { game.rifle.ammo = 3; game.rifle.reload = TUNING.rifle.reloadTime; game.input.crouch = true; });
+  await a.waitForFunction(() => { const o = game.others.list[0]; return o.reloading && o.p.motion.reloadT > 0.1; }, null, { timeout: 8000 }).then(() => check("a rival's reload is seen", true), () => check("a rival's reload is seen", false));
+  await a.waitForTimeout(relay ? 1500 : 700); const low = await joint(1, 13); check("a rival crouches", tall - low > 0.4, `head joint from ${tall.toFixed(2)} to ${low.toFixed(2)} m`); await b.evaluate(() => { game.input.crouch = false; });
+
   // Ada shoots Bob with the real rifle
   await put(b, -10, 12, Math.PI); await a.waitForTimeout(relay ? 2000 : 800);
   const aim = () => a.evaluate(() => { const g = game, o = g.others.list[0], c = TUNING.camera; g.input.aim = true; const px = g.player.pos.x + c.aimShoulder, dx = o.x - px, dz = o.z - g.player.pos.z; g.look.yaw = Math.atan2(-dx, -dz); g.look.pitch = Math.atan2(1.15 - 1.62, Math.hypot(dx, dz)); });

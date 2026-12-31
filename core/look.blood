@@ -21,40 +21,42 @@ const SOFT: u32 = 0xdcdcdc
 const LEAD: u32 = 0x4c4d52
 const ORANGE: u32 = 0xf0793a
 
-/// Each part of a body hangs from its own joint, so the walk can move it.
+/// The parts of a body. Each hangs from its own joint; core/motion.blood moves the joints.
 @derive(std.Json)
 pub struct Figure {
-    pub leg: Vec<Block>
     pub torso: Vec<Block>
     pub head: Vec<Block>
-    pub arms: Vec<Block>
+    pub thigh: Vec<Block>
+    pub shin: Vec<Block>
+    pub foot: Vec<Block>
+    pub upper: Vec<Block>
+    pub lower: Vec<Block>
     pub rifle: Vec<Block>
+    pub clip: Vec<Block>
 }
 
 pub fn figure() -> Figure {
     Figure {
-        leg: [
-            Block { y: -0.4, w: 0.21, h: 0.78, d: 0.23, round: 0.06 },
-            Block { y: -0.78, z: -0.035, w: 0.235, h: 0.14, d: 0.33, round: 0.055, pencil: SOFT },
-        ],
         torso: [Block { y: 0.3, w: 0.52, h: 0.62, d: 0.3, round: 0.08 }],
-        head: [Block { w: 0.34, h: 0.33, d: 0.34, round: 0.075 }],
-        arms: [
-            Block { x: 0.29, y: -0.06, z: -0.18, w: 0.14, h: 0.14, d: 0.5, round: 0.06 },
-            Block { x: 0.26, y: -0.05, z: -0.46, w: 0.16, h: 0.16, d: 0.16, round: 0.06, pencil: SOFT },
-            Block { x: -0.1, y: -0.06, z: -0.3, w: 0.14, h: 0.14, d: 0.58, round: 0.06, turn: -0.75 },
-            Block { x: 0.13, y: -0.04, z: -0.56, w: 0.16, h: 0.16, d: 0.16, round: 0.06, pencil: SOFT },
+        head: [Block { y: 0.15, w: 0.34, h: 0.33, d: 0.34, round: 0.075 }],
+        thigh: [Block { y: -0.18, w: 0.21, h: 0.5, d: 0.22, round: 0.08 }],
+        shin: [Block { y: -0.18, w: 0.19, h: 0.46, d: 0.2, round: 0.075 }],
+        foot: [Block { y: -0.02, z: -0.04, w: 0.22, h: 0.14, d: 0.33, round: 0.055, pencil: SOFT }],
+        upper: [Block { y: -0.13, w: 0.14, h: 0.38, d: 0.14, round: 0.06 }],
+        lower: [
+            Block { y: -0.12, w: 0.125, h: 0.33, d: 0.125, round: 0.055 },
+            Block { y: -0.285, w: 0.155, h: 0.155, d: 0.155, round: 0.06, pencil: SOFT },
         ],
         rifle: [
             Block { w: 0.075, h: 0.12, d: 0.44, round: 0.02, pencil: LEAD },
             Block { y: 0.02, z: -0.29, w: 0.062, h: 0.08, d: 0.22, round: 0.02, pencil: SOFT },
             Block { y: 0.02, z: -0.46, w: 0.036, h: 0.036, d: 0.26, round: 0.012, pencil: LEAD },
             Block { y: 0.02, z: -0.57, w: 0.055, h: 0.055, d: 0.07, round: 0.015, pencil: LEAD },
-            Block { y: -0.15, z: -0.09, w: 0.05, h: 0.21, d: 0.1, round: 0.018, pencil: ORANGE },
             Block { y: -0.11, z: 0.13, w: 0.05, h: 0.14, d: 0.07, round: 0.018, pencil: LEAD },
             Block { y: -0.02, z: 0.28, w: 0.055, h: 0.13, d: 0.18, round: 0.025, pencil: SOFT },
             Block { y: 0.095, z: -0.04, w: 0.045, h: 0.06, d: 0.15, round: 0.018, pencil: LEAD },
         ],
+        clip: [Block { y: -0.15, z: -0.09, w: 0.05, h: 0.21, d: 0.1, round: 0.018, pencil: ORANGE }],
     }
 }
 
@@ -100,7 +102,6 @@ test "a head is drawn as big as its hit zone, and bodies stay below standing hei
     let zone = HITBOXES[0]
     let pad = RifleTuning {}.hit_padding
     assert head.w <= 2.0 * (zone[0] + pad) + 0.0001
-    let middle = PlayerTuning {}.stand_height - 0.18
-    assert middle + head.h / 2.0 <= PlayerTuning {}.stand_height
+    assert HIP + 0.62 + head.y + head.h / 2.0 <= PlayerTuning {}.stand_height
     assert look().arena.len() == solid_count()
 }

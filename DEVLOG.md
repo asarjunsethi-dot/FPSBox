@@ -2,6 +2,24 @@
 
 Newest first.
 
+## 31 December 2026: every move, in Blood
+
+- Bodies now have knees, elbows and 14 joints. Blood works out every joint of every player (`core/motion.blood`); JavaScript only draws the result.
+- Walking and running: feet are planted and the legs reach for them, so they do not slide, in any direction. Running leans forward with the rifle across the chest.
+- Crouching: a real squat, and steps while low. The drawn head now sits in its hit zone when crouched; before, it was drawn too high.
+- Jumping: push off, one knee up, both legs reach for the ground, knees take the landing.
+- Shooting: rifle, shoulders and head kick with each shot, both hands stay on the rifle, and an empty case hops out.
+- Reloading: the left hand pulls the magazine, fetches a new one and pushes it home.
+- Also: breathing, the head turning before the feet, flinching when hit, falling over, and targets that hop, rock, topple and spring up.
+- Rivals move the same way. Two spare bits of the message between players now say "reloading" and "sprinting".
+- Speed, camera, aim and hit zones did not change.
+- Cost: about 1.3 millionths of a second for one body. Drawing one frame on the slow test machine stays at 46 to 52 ms. Not measured on a real graphics card.
+- Tests: 16 in Blood (one checks planted feet), 24 online checks direct and 24 relayed, relay, two arenas, and the service going down and coming back.
+
+From top to bottom: running, jumping, crouched walk, reloading, falling.
+
+![Moves](docs/screenshots/moves.png)
+
 ## 30 December 2026: everything in pencil
 
 - The whole game is now one pencil drawing: players, rifle, targets, arena, horizon, effects, home screen, settings and the labels in play. Style number 4 of 20.
