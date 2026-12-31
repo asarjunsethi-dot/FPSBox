@@ -1,9 +1,0 @@
-/// The rules of the game, compiled to WebAssembly for the browser. No access to anything outside.
-Package {
-    name: "greybox"
-    version: "0.1.0"
-    src: "."
-    entry: "greybox.core_solid_count"
-    caps: []
-    ffi: Ffi { symbols: ["core_*"] }
-}
